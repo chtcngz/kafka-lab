@@ -1,7 +1,5 @@
 package com.example.kafkalab.event;
 
-import com.example.kafkalab.infrastructure.OrderEventType;
-
 import java.time.Instant;
 import java.util.UUID;
 

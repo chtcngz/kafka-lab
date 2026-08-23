@@ -1,15 +1,16 @@
 # Apache Kafka + Spring Boot Eğitim Planı
 
-**Son güncelleme:** 23 Ağustos 2026  
-**Laboratuvar projesi:** `kafka-lab`  
-**Mevcut teknoloji seti:** Apache Kafka 4.3.x (KRaft), Spring Boot, Spring Kafka 4.1, Java record, JSON, Docker Compose
+**Son güncelleme:** 23 Ağustos 2026
+**Laboratuvar projesi:** `kafka-lab`
+**Teknoloji seti:** Apache Kafka 4.3.x (KRaft), Spring Boot 4.1, Spring Kafka 4.1, Java 21 record, JSON, Docker Compose
 
 ## Durum göstergeleri
 
-- ✅ **Tamamlandı:** Konu anlatıldı ve temel laboratuvarı yapıldı.
-- 🟨 **Devam ediyor:** Konu anlatıldı; uygulama, doğrulama veya karar aşaması sürüyor.
+- ✅ **Tamamlandı:** Konu anlatıldı, dersin dokümanı yazıldı ve laboratuvarı çalıştırıldı.
+- 🟨 **Devam ediyor:** Konu ve kod hazır; laboratuvar doğrulaması sürüyor.
 - ⬜ **Planlandı:** Henüz başlanmadı.
 - ⭐ **Kontrol noktası:** Birden fazla dersin birlikte doğrulandığı uygulama.
+- ➕ **Opsiyonel:** Ana hattın dışında, ihtiyaç hâlinde alınacak ders.
 
 ## Genel ilerleme
 
@@ -18,11 +19,67 @@
 | ✅ Tamamlandı | 7 |
 | 🟨 Devam ediyor | 1 |
 | ⬜ Planlandı | 22 |
-| **Toplam** | **30** |
+| ➕ Opsiyonel | 4 |
+| **Ana hat toplamı** | **30** |
 
-Yaklaşık ilerleme: **%25**. Bu oran Ders 8'in konu anlatımı tamamlandığı, laboratuvar doğrulamasının sürdüğü kabul edilerek hesaplanmıştır.
+Yaklaşık ilerleme: **%25**. Ders 8'in konu anlatımı, kodu ve dokümanı tamamlanmıştır; canlı broker üzerinde beş senaryonun doğrulanması beklemektedir.
 
-> Not: Ders 1–3'ün eski metinleri mevcut konuşma bağlamında bulunamadığı için bu derslerin kapsamı, çalışan projenin Ders 4'e geldiğindeki durumundan geriye doğru çıkarılmıştır. Projede Kafka'nın çalıştırılması, String mesaj gönderme ve Spring Boot producer/consumer akışı tamamlandığı için bu dersler tamamlandı olarak işaretlenmiştir.
+---
+
+# Ders dokümanları dizini
+
+| # | Ders | Durum | Doküman |
+|---:|---|:---:|---|
+| 1 | Kafka temelleri ve Docker/CLI laboratuvarı | ✅ | [kafka-ders-01](kafka-ders-01-temeller-ve-docker.md) |
+| 2 | Spring Boot ile String producer ve consumer | ✅ | [kafka-ders-02](kafka-ders-02-spring-boot-string-producer-consumer.md) |
+| 3 | Producer güvenilirliği ve hata yönetimi | ✅ | [kafka-ders-03](kafka-ders-03-producer-guvenilirligi-ve-hata-yonetimi.md) |
+| 4 | Java record ile JSON event sözleşmesi | ✅ | [kafka-ders-04](kafka-ders-04-java-record-json-event.md) |
+| 5 | Consumer `poll()`, offset, commit ve lag | ✅ | [kafka-ders-05](kafka-ders-05-consumer-offset-commit-lag.md) |
+| 6 | Consumer rebalancing | ✅ | [kafka-ders-06](kafka-ders-06-consumer-rebalancing.md) |
+| 7 | Blocking retry, DLT ve poison pill | ✅ | [kafka-ders-07](kafka-ders-07-blocking-retry-dlt-poison-pill.md) |
+| 8 | Non-blocking retry ve `@RetryableTopic` | 🟨 | [kafka-ders-08](kafka-ders-08-non-blocking-retry-retryable-topic.md) |
+| 9–30 | — | ⬜ | Ders sırası geldiğinde yazılacak |
+
+---
+
+# Proje denetimi — 23 Ağustos 2026
+
+Plan güncellenmeden önce çalışan proje baştan sona incelendi. Aşağıdaki bulgular testle veya framework metadata'sıyla doğrulanmıştır.
+
+## Düzeltilen hatalar
+
+| # | Bulgu | Etki | Durum |
+|---:|---|---|---|
+| 1 | `listener` bloğu `spring.kafka.consumer` altına girintilenmişti | Spring Boot bu yolu tanımıyor ve **sessizce yok sayıyordu**. Container `AckMode.BATCH` ve `concurrency=1` varsayılanlarına düşmüştü. Ders 5 ve Ders 6 laboratuvarlarının iki temel varsayımı geçersizdi. | ✅ Düzeltildi, regresyon testi eklendi |
+| 2 | `application.properties` ve `application.yaml` birlikte duruyordu | İkisi de `spring.application.name` tanımlıyordu. `.properties` daha yüksek önceliğe sahip olduğu için sessiz bir öncelik tuzağı oluşuyordu. | ✅ `.properties` kaldırıldı |
+| 3 | `OrderEventType` `infrastructure` paketindeydi | Event sözleşmesi (`OrderEvent`) altyapı paketine bağımlı hâle gelmişti. Ders 4 dokümanı bu tipi `event` paketinde tanımlıyor; kod dokümandan sapmıştı. | ✅ `event` paketine taşındı |
+| 4 | `KafkaErrorConfiguration` tamamen yorum satırındaydı | Ders 7'nin blocking retry laboratuvarı tekrar çalıştırılamıyordu; sınıf ölü koddu. | ✅ `blocking-retry` profiline bağlandı ve çalışır hâle getirildi |
+| 5 | Testler broker'a bağlanmaya çalışıyordu | `mvn test` 53 saniye sürüyor ve bağlantı hatalarıyla log kirletiyordu. | ✅ `application-test.yaml` eklendi; süre birkaç saniyeye indi |
+
+## Doğrulanan davranışlar
+
+Aşağıdakiler tahmin değil, bu projede ölçülmüş sonuçlardır.
+
+| Konu | Doğrulanan sonuç |
+|---|---|
+| Retry topic isimleri (exponential) | `order-events-retry-2000`, `-4000`, `-8000` |
+| Retry topic ismi (fixed backoff) | Tek topic: `order-events-retry` |
+| Consumer group isimleri | Ana group'a da son ek gelir: `order-service-retry-2000`, `order-service-dlt` |
+| `@EnableKafkaRetryTopic` | Spring Kafka 4.1'de **zorunlu değil**; yokken `defaultRetryTopicSchedulerWrapper` otomatik sağlanıyor |
+| `@RetryableTopic` DLT son eki | `-dlt` (Ders 7'deki `DeadLetterPublishingRecoverer` varsayılanı `.DLT`'den farklı) |
+| `dltStrategy` varsayılanı | `ALWAYS_RETRY_ON_ERROR` — DLT handler hata verirse döngü oluşur |
+| Producer type header'ları | `spring.json.add.type.headers=false` ayarı `DelegatingByTypeSerializer`'a **iletiliyor**; kapalı |
+
+## Açık kalan riskler
+
+Bunlar hata değil, ilerideki derslerde bilinçli olarak ele alınacak konulardır.
+
+1. **DLT'de poison pill döngüsü.** DLT listener'ı aynı deserializer'ı kullandığı için bozuk kayıt DLT'de de deserialize edilemez ve `ALWAYS_RETRY_ON_ERROR` nedeniyle döngüye girebilir. → Ders 11.
+2. **Bellekteki deneme sayacı.** `BlockingRetryOrderEventConsumer` içindeki sayaç yalnızca laboratuvar içindir; restart veya rebalance sonrasında sıfırlanır. → Ders 9.
+3. **Idempotency yok.** Aynı event iki kez işlenirse yan etki iki kez oluşur. → Ders 9.
+4. **Tek broker.** `replication-factor=1` ile hiçbir dayanıklılık garantisi yoktur. → Ders 24.
+5. **Şema yönetimi yok.** `schemaVersion` bir alandır, Schema Registry değildir. → Ders 14.
+6. **Otomatik test yok denecek kadar az.** Yalnızca yapılandırma testleri var; uçtan uca teslim testi yok. → Ders 28.
 
 ---
 
@@ -36,15 +93,50 @@ Yaklaşık ilerleme: **%25**. Bu oran Ders 8'in konu anlatımı tamamlandığı,
 | Event kimliği | `eventId` — UUID |
 | Consumer group | `order-service` |
 | Event modeli | Java `record` + JSON |
-| Event sürümü | `schemaVersion` |
+| Event sürümü | `schemaVersion` alanı (Schema Registry yok) |
 | Producer serializer | `DelegatingByTypeSerializer` → JSON veya ham `byte[]` |
 | Consumer deserializer | `ErrorHandlingDeserializer` + `JacksonJsonDeserializer` |
 | Offset yönetimi | `enable-auto-commit=false`, `AckMode.RECORD` |
+| Listener concurrency | `3` |
 | DLT | `order-events-dlt` |
-| Retry yaklaşımı | `@RetryableTopic` ile non-blocking retry laboratuvarı sürüyor |
-| Retry scheduler | `RetryTopicSchedulerWrapper` + `ThreadPoolTaskScheduler` |
+| Varsayılan retry | `@RetryableTopic`, exponential backoff, non-blocking |
+| Alternatif retry | `blocking-retry` profili → `DefaultErrorHandler` |
+| Retry scheduler | `RetryTopicSchedulerWrapper` + `ThreadPoolTaskScheduler` (opsiyonel; kontrol için tercih edildi) |
+| Yönetim arayüzü | AKHQ — `http://localhost:8081` |
 
-Event sözleşmesi:
+## Profiller
+
+| Profil | Ne yapar | Nasıl çalıştırılır |
+|---|---|---|
+| (varsayılan) | Ders 8 — non-blocking retry | `mvn spring-boot:run` |
+| `blocking-retry` | Ders 7 — blocking retry + `DefaultErrorHandler` | `mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"` |
+| `test` | Testlerde listener'ları başlatmaz | `@ActiveProfiles("test")` |
+
+## Kod haritası
+
+```text
+com.example.kafkalab
+├── application
+│   └── OrderProcessingService        İş mantığı ve hata simülasyonu
+├── configuration
+│   ├── KafkaErrorConfiguration       Ders 7 — DefaultErrorHandler (blocking-retry profili)
+│   ├── KafkaProducerConfiguration    DelegatingByTypeSerializer + KafkaTemplate
+│   ├── KafkaRetryConfiguration       Ders 8 — retry topic altyapısı ve scheduler
+│   └── KafkaTopicConfiguration       order-events ve order-events-dlt
+├── event
+│   ├── OrderEvent                    Event sözleşmesi (record)
+│   └── OrderEventType                Event tipi (enum)
+├── exception
+│   ├── InvalidOrderEventException    Kalıcı hata
+│   └── TemporaryOrderServiceException Geçici hata
+└── infrastructure
+    ├── BlockingRetryOrderEventConsumer  Ders 7 listener'ı
+    ├── OrderEventConsumer               Ders 8 listener'ı
+    ├── OrderEventController             REST → Kafka
+    └── PublishResponse                  HTTP yanıt sözleşmesi
+```
+
+## Event sözleşmesi
 
 ```json
 {
@@ -84,6 +176,7 @@ Eğitim tamamlandığında aşağıdakilerin yapılabilmesi hedeflenir:
 - Kafka metrikleri, lag ve hata oranları için gözlemleme ve alarm kurmak.
 - TLS, SASL ve ACL ile güvenli bağlantı tasarlamak.
 - Testcontainers ile entegrasyon ve hata senaryosu testleri yazmak.
+- Yapılandırma hatalarını sessizce kabul etmek yerine testle yakalamak.
 - Üretime uygun, gözlemlenebilir ve dayanıklı event-driven servis geliştirmek.
 
 ---
@@ -91,6 +184,8 @@ Eğitim tamamlandığında aşağıdakilerin yapılabilmesi hedeflenir:
 # Modül 1 — Kafka temelleri, kurulum ve ilk çalışan uygulama
 
 ## ✅ Ders 1 — Kafka temelleri ve Docker/CLI laboratuvarı
+
+📄 [kafka-ders-01-temeller-ve-docker.md](kafka-ders-01-temeller-ve-docker.md)
 
 ### Öğrenilen konular
 
@@ -120,9 +215,9 @@ Eğitim tamamlandığında aşağıdakilerin yapılabilmesi hedeflenir:
 ### Laboratuvar
 
 ```powershell
-docker compose up -d
-docker compose ps
-docker compose logs -f kafka
+docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml ps
+docker compose -f docker/docker-compose.yml logs -f kafka
 
 docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh `
   --bootstrap-server localhost:9092 `
@@ -132,6 +227,16 @@ docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh `
 - Console producer ve consumer ile String kayıt gönderme
 - Key, partition ve offset bilgisini terminalde gözlemleme
 
+### ➕ Eklenmesi gereken bölüm — AKHQ
+
+Compose dosyasında AKHQ servisi tanımlı olmasına rağmen ders metninde hiç anlatılmıyor. Eklenmesi gerekenler:
+
+- `http://localhost:8081` üzerinden arayüze erişmek
+- Topic listesi, partition dağılımı ve mesaj içeriğini görüntülemek
+- Consumer group lag'ini arayüzden okumak ve CLI çıktısıyla karşılaştırmak
+- AKHQ'nun Compose ağı içinden `kafka:29092` ile bağlanmasının nedeni — Ders 1'deki internal/external listener ayrımının somut örneği
+- Arayüzün CLI'ın yerini almadığı: replay, offset reset ve ACL işlemlerinde CLI'a dönülmesi
+
 ### Tamamlanma ölçütü
 
 - Broker'ın `healthy` duruma gelmesi
@@ -139,10 +244,13 @@ docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh `
 - Container yeniden başladığında verinin volume içinde korunması
 - `orderId`, partition ve ordering ilişkisini açıklayabilmek
 - Bir group içinde bir partition'ın neden aynı anda tek consumer'a ait olduğunu açıklayabilmek
+- Aynı bilgiyi hem CLI'dan hem AKHQ'dan okuyabilmek
 
 ---
 
 ## ✅ Ders 2 — Spring Boot ile String producer ve consumer
+
+📄 [kafka-ders-02-spring-boot-string-producer-consumer.md](kafka-ders-02-spring-boot-string-producer-consumer.md)
 
 ### Öğrenilen konular
 
@@ -169,6 +277,8 @@ value = CREATED
 ---
 
 ## ✅ Ders 3 — Producer güvenilirliği ve hata yönetimi
+
+📄 [kafka-ders-03-producer-guvenilirligi-ve-hata-yonetimi.md](kafka-ders-03-producer-guvenilirligi-ve-hata-yonetimi.md)
 
 ### Öğrenilen konular
 
@@ -238,6 +348,8 @@ Kontrol listesi:
 
 ## ✅ Ders 4 — Java record ile JSON event sözleşmesi
 
+📄 [kafka-ders-04-java-record-json-event.md](kafka-ders-04-java-record-json-event.md)
+
 ### Öğrenilen konular
 
 - İlkel String mesajdan tipli JSON event'e geçiş
@@ -269,6 +381,8 @@ Kontrol listesi:
 
 ## ✅ Ders 5 — Consumer `poll()`, offset, commit ve lag
 
+📄 [kafka-ders-05-consumer-offset-commit-lag.md](kafka-ders-05-consumer-offset-commit-lag.md)
+
 ### Öğrenilen konular
 
 - `@KafkaListener` arkasındaki `poll()` döngüsü
@@ -294,15 +408,22 @@ docker exec kafka-lab /opt/kafka/bin/kafka-consumer-groups.sh `
   --group order-service
 ```
 
+### ⚠️ Denetim notu
+
+Bu dersin laboratuvarı `AckMode.RECORD` ve `concurrency: 3` varsayımına dayanır. Denetimde bu ayarların `application.yaml` içinde yanlış seviyede olduğu ve **Spring Boot tarafından sessizce yok sayıldığı** tespit edildi; container gerçekte `AckMode.BATCH` ve `concurrency=1` ile çalışıyordu. Ayarlar düzeltildi ve `KafkaListenerContainerConfigurationTests` ile korumaya alındı. Ayrıntı için [Ek A](#ek-a--spring-boot--kafka-yapılandırma-tuzakları).
+
 ### Tamamlanma ölçütü
 
 - Lag'i log end offset ve committed offset üzerinden hesaplayabilmek
 - Commit'in neden “bir daha gelmez” garantisi vermediğini açıklayabilmek
 - `max.poll.records × en kötü işlem süresi < max.poll.interval.ms` kontrolünü yapabilmek
+- Yapılandırmanın gerçekten uygulandığını log veya testle doğrulayabilmek
 
 ---
 
 ## ✅ Ders 6 — Consumer rebalancing
+
+📄 [kafka-ders-06-consumer-rebalancing.md](kafka-ders-06-consumer-rebalancing.md)
 
 ### Öğrenilen konular
 
@@ -337,12 +458,15 @@ docker exec kafka-lab /opt/kafka/bin/kafka-consumer-groups.sh `
 - [x] Manual ve container-managed commit farkı öğrenildi.
 - [x] At-least-once ve duplicate riski anlaşıldı.
 - [x] Rebalance iki uygulama instance'ı ile incelendi.
+- [x] Listener yapılandırmasının gerçekten uygulandığı testle doğrulandı.
 
 ---
 
 # Modül 3 — Hata yönetimi ve güvenilir tüketim
 
 ## ✅ Ders 7 — Blocking retry, DLT ve poison pill
+
+📄 [kafka-ders-07-blocking-retry-dlt-poison-pill.md](kafka-ders-07-blocking-retry-dlt-poison-pill.md)
 
 ### Öğrenilen konular
 
@@ -363,10 +487,17 @@ docker exec kafka-lab /opt/kafka/bin/kafka-consumer-groups.sh `
 
 ### Laboratuvar senaryoları
 
+`blocking-retry` profili ile çalıştırılır:
+
+```powershell
+mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"
+```
+
 | `orderId` | Beklenen davranış |
 |---|---|
 | `order-1` | İlk denemede başarı |
 | `retry` | İki blocking retry sonrasında başarı |
+| `always-fail` | Üç denemeden sonra DLT |
 | `invalid` | Retry olmadan DLT |
 | Bozuk JSON | Listener çağrılmadan DLT |
 
@@ -380,25 +511,24 @@ docker exec kafka-lab /opt/kafka/bin/kafka-consumer-groups.sh `
 
 ## 🟨 Ders 8 — Non-blocking retry ve `@RetryableTopic`
 
+📄 [kafka-ders-08-non-blocking-retry-retryable-topic.md](kafka-ders-08-non-blocking-retry-retryable-topic.md)
+
 ### Öğrenilen konular
 
-- Blocking ve non-blocking retry farkı
+- Blocking ve non-blocking retry farkı, head-of-line blocking
 - Başarısız eventin retry topic'ine taşınması
-- `@EnableKafkaRetryTopic`
-- `@RetryableTopic`
-- `@BackOff`
-- `@DltHandler`
+- `@EnableKafkaRetryTopic` ve `@RetryableTopic`
+- `@BackOff` ve `@DltHandler`
 - `RetryTopicSchedulerWrapper`
 - Retry attempt header'ları
 - Fixed ve exponential backoff
-- Aynı gecikme için tek retry topic kullanımı
-- Farklı gecikme katmanları için ayrı retry topic'leri
-- Head-of-line blocking
+- Topic ve consumer group isimlendirmesi
 - Non-blocking retry nedeniyle ordering garantisinin kaybedilmesi
+- `dltStrategy` ve DLT döngü riski
 
-### Mevcut laboratuvar kararı
+### Doğrulanmış topic yapısı
 
-Exponential backoff kullanılırsa:
+Exponential backoff (`delay=2000, multiplier=2.0, maxDelay=8000`, `attempts=4`):
 
 ```text
 order-events
@@ -408,7 +538,7 @@ order-events-retry-8000
 order-events-dlt
 ```
 
-Fixed backoff kullanılırsa Spring Kafka 4.1'de tek retry topic yeterlidir:
+Fixed backoff (`delay=2000`, multiplier yok):
 
 ```text
 order-events
@@ -416,20 +546,27 @@ order-events-retry
 order-events-dlt
 ```
 
+Consumer group'lar da aynı son ekleri alır: `order-service`, `order-service-retry-2000`, `order-service-dlt`.
+
 ### Ders 8'i tamamlamak için kalan kontroller
 
-- [ ] Uygulama scheduler bean'iyle hatasız başlamalı.
+Bu adımlar çalışan bir broker gerektirir:
+
+- [ ] Beş topic'in oluştuğu `kafka-topics.sh --list` ile doğrulanmalı.
 - [ ] `retry` eventi retry topic'inden sonra başarılı olmalı.
-- [ ] `always-fail` eventi tüm denemelerden sonra DLT'ye gitmeli.
+- [ ] `always-fail` eventi dört denemeden sonra DLT'ye gitmeli.
 - [ ] `invalid` eventi retry topic'lerine uğramadan DLT'ye gitmeli.
 - [ ] `ordering-demo` ile `PAID` eventinin geciken `CREATED` eventini geçtiği görülmeli.
 - [ ] Fixed delay seçilirse yalnız bir retry topic oluştuğu doğrulanmalı.
+- [ ] Retry consumer group'larının lag'i ayrı ayrı incelenmeli.
+- [ ] `blocking-retry` profiliyle aynı senaryolar çalıştırılıp loglar karşılaştırılmalı.
 
 ### Tamamlanma ölçütü
 
 - Uzun beklemeler için non-blocking retry'nin neden avantajlı olduğunu açıklayabilmek
 - Ordering gereken bir akışta non-blocking retry seçiminin riskini değerlendirebilmek
 - Fixed delay için tek, exponential delay için gecikme katmanlı topic stratejisini seçebilmek
+- Retry ve DLT akışını yalnızca ana consumer group'a bakarak izlemenin neden yetersiz olduğunu açıklayabilmek
 
 ---
 
@@ -457,6 +594,7 @@ CREATE TABLE processed_event (
 - Business update ve `processed_event` insert işlemini aynı DB transaction'ında yapmak
 - Aynı event'i iki kez göndererek ikinci işlemin yan etki üretmediğini göstermek
 - DB commit sonrasında, Kafka commit öncesinde crash simülasyonu yapmak
+- `BlockingRetryOrderEventConsumer` içindeki bellek tabanlı sayacı kalıcı depoyla değiştirmek
 
 ### Tamamlanma ölçütü
 
@@ -472,16 +610,19 @@ CREATE TABLE processed_event (
 - Listener, service ve repository sorumluluklarını ayırmak
 - DB rollback ile Kafka redelivery ilişkisini görmek
 - Optimistic locking ve unique constraint davranışını incelemek
+- Non-blocking retry nedeniyle bozulan sırayı state machine ile telafi etmek
 
 ### Laboratuvar
 
 - Sipariş durumunu `CREATED → PAID → SHIPPED` state machine ile saklamak
 - Geçersiz state transition için kalıcı hata üretmek
 - Transaction rollback sonrasında event'in retry edilmesini gözlemlemek
+- Ders 8'deki `ordering-demo` senaryosunu tekrarlayıp state machine'in `PAID`'i erken kabul etmediğini doğrulamak
 
 ### Tamamlanma ölçütü
 
 - Business update ile inbox kaydının aynı transaction içinde olması
+- Sıra dışı gelen eventin sessizce kabul edilmemesi
 
 ---
 
@@ -493,10 +634,12 @@ CREATE TABLE processed_event (
 - Exception header'larını analiz etmek
 - DLT eventlerini sınıflandırmak
 - Düzeltme sonrasında kontrollü replay yapmak
+- Poison pill'in DLT'de yeniden deserialize edilme döngüsünü kırmak
 
 ### Laboratuvar
 
-- DLT inspector consumer yazmak
+- DLT inspector consumer yazmak — ham `byte[]` okuyan ayrı container factory ile
+- `dltStrategy = FAIL_ON_ERROR` davranışını denemek
 - Replay endpoint veya yönetim komutu geliştirmek
 - Orijinal topic, partition, offset ve exception bilgisini audit tablosuna kaydetmek
 - Sonsuz `DLT → main → DLT` döngüsünü engellemek
@@ -504,6 +647,7 @@ CREATE TABLE processed_event (
 ### Tamamlanma ölçütü
 
 - Tek bir DLT kaydını güvenli ve izlenebilir biçimde yeniden işleyebilmek
+- Bozuk kaydın DLT consumer'ını kilitlememesi
 
 ---
 
@@ -557,6 +701,7 @@ CREATE TABLE processed_event (
 - [ ] Duplicate event yan etkiyi tekrarlamıyor.
 - [ ] Kalıcı hata DLT'ye gidiyor.
 - [ ] DLT kaydı kontrollü replay edilebiliyor.
+- [ ] Bozuk kayıt DLT consumer'ını kilitlemiyor.
 - [ ] DB–Kafka dual-write outbox ile çözülüyor.
 - [ ] Exactly-once sınırları doğru ifade edilebiliyor.
 
@@ -576,8 +721,9 @@ CREATE TABLE processed_event (
 
 ### Laboratuvar
 
-- Local Schema Registry servisi eklemek
+- Local Schema Registry servisi eklemek — Apache Kafka image'ı Registry içermez; Confluent Schema Registry veya Apicurio Registry container'ı Compose'a eklenmelidir
 - Subject ve version kavramlarını incelemek
+- Aynı topic için key ve value subject'lerini ayırmak
 
 ### Tamamlanma ölçütü
 
@@ -599,6 +745,7 @@ CREATE TABLE processed_event (
 - `OrderEvent` için Avro şeması yazmak
 - Maven code generation çalıştırmak
 - Avro producer ve consumer geliştirmek
+- Aynı laboratuvarda JSON ve Avro hattını yan yana çalıştırıp payload boyutlarını karşılaştırmak
 
 ### Tamamlanma ölçütü
 
@@ -643,6 +790,7 @@ CREATE TABLE processed_event (
 
 - `OrderCreated`, `PaymentCompleted`, `OrderShipped` sözleşmelerini tasarlamak
 - Ortak event envelope hazırlamak
+- Mevcut `OrderEvent` record'unu bu envelope'a taşımak
 
 ### Tamamlanma ölçütü
 
@@ -692,12 +840,14 @@ CREATE TABLE processed_event (
 - Hot key ve hot partition
 - Partition sayısının artırılmasının key dağılımına etkisi
 - Custom partitioner gerektiren durumlar
+- Partition sayısının maliyeti: broker dosya tanıtıcıları, metadata ve rebalance süresi
 
 ### Laboratuvar
 
 - Farklı `orderId` değerlerinin partition dağılımını ölçmek
 - Tek bir hot key ile dengesiz yük oluşturmak
 - Partition sayısını artırıp key mapping değişimini gözlemlemek
+- Retry topic'lerinin partition sayısının ana topic ile eşleşmesinin neden önemli olduğunu doğrulamak
 
 ### Tamamlanma ölçütü
 
@@ -764,6 +914,7 @@ CREATE TABLE processed_event (
 
 - Record ve batch tüketimin throughput karşılaştırması
 - Batch içindeki belirli kaydın hata vermesi
+- `AckMode.RECORD` ile `AckMode.BATCH` arasındaki commit sıklığı farkını ölçmek
 
 ### Tamamlanma ölçütü
 
@@ -781,12 +932,14 @@ CREATE TABLE processed_event (
 - `min.cleanable.dirty.ratio`
 - Offset reset ve replay
 - Yeni consumer group ile geçmişi yeniden işleme
+- Retry ve DLT topic'leri için ayrı retention politikası
 
 ### Laboratuvar
 
 - Compacted topic üzerinde aynı key'e birden çok değer yazmak
 - Tombstone ile key silme davranışını görmek
 - Yeni group ile baştan replay yapmak
+- DLT'ye uzun, retry topic'lerine kısa retention vermek ve gerekçesini yazmak
 
 ### Tamamlanma ölçütü
 
@@ -823,6 +976,7 @@ CREATE TABLE processed_event (
 - Üç broker'lı yerel cluster kurmak
 - Leader broker'ı durdurup failover gözlemlemek
 - Yetersiz ISR durumunda producer hatasını incelemek
+- `replication-factor=1` olan mevcut laboratuvarın hangi senaryolarda veri kaybettiğini göstermek
 
 ### Tamamlanma ölçütü
 
@@ -838,6 +992,8 @@ CREATE TABLE processed_event (
 - Consumer lag, poll ve commit metrikleri
 - Broker throughput, ISR ve under-replicated partitions
 - Micrometer ve Spring Boot Actuator
+- `spring.kafka.listener.observation-enabled` ile Micrometer Observation
+- Trace ID'nin Kafka header'ları üzerinden producer'dan consumer'a taşınması
 - JMX exporter
 - Trace ID ve event ID ile log korelasyonu
 
@@ -845,11 +1001,14 @@ CREATE TABLE processed_event (
 
 - Prometheus ve Grafana eklemek
 - Partition bazlı lag dashboard'u oluşturmak
+- **Retry ve DLT consumer group'larını da dashboard'a eklemek** — ana group'un lag'i sıfırken retry topic'lerinde birikme olabilir
 - DLT oranı ve consumer durmuş alarmı tanımlamak
+- Bir isteği REST'ten DLT'ye kadar tek trace ID ile izlemek
 
 ### Tamamlanma ölçütü
 
 - Consumer çalışıyor görünmesine rağmen mesaj işlemiyorsa alarm üretmek
+- Retry akışındaki birikmenin ana lag metriğinde görünmediğini bilmek
 
 ---
 
@@ -863,12 +1022,15 @@ CREATE TABLE processed_event (
 - Principal ve ACL
 - Least privilege
 - Secret yönetimi ve certificate rotation
+- Spring Boot SSL bundle desteği (`spring.kafka.ssl.bundle`)
+- Client ve user quota'ları ile gürültülü komşu koruması
 
 ### Laboratuvar
 
 - TLS bağlantılı broker kurmak
 - Producer ve consumer'a ayrı kullanıcı vermek
 - Consumer'ın topic'e yazmasını ACL ile engellemek
+- Retry ve DLT topic'leri için gereken ACL'leri listelemek — non-blocking retry consumer'ın da **yazma** yetkisi gerektirir
 
 ### Tamamlanma ölçütü
 
@@ -886,6 +1048,8 @@ CREATE TABLE processed_event (
 - Consumer sayısı ile partition sayısı ilişkisi
 - Config değişikliği ve secret rotation
 - Topic provisioning sorumluluğu
+- `KafkaListenerEndpointRegistry` ile listener'ı çalışma anında durdurma/başlatma
+- Container `pause()` / `resume()` ile geçici baskı azaltma
 - Incident runbook
 
 ### Laboratuvar
@@ -893,10 +1057,12 @@ CREATE TABLE processed_event (
 - İki uygulama instance'ı ile rolling restart
 - Kontrollü shutdown sırasında in-flight event davranışı
 - Broker kesintisi ve yeniden bağlantı testi
+- Bağımlı servis çöktüğünde consumer'ı Actuator endpoint'i ile durdurup lag'in kontrollü büyümesini izlemek
 
 ### Tamamlanma ölçütü
 
 - Deployment sırasında kayıp olmadan, duplicate'e dayanıklı tüketim yapmak
+- Olay anında tüketimi durdurup güvenle geri başlatabilmek
 
 ---
 
@@ -907,20 +1073,36 @@ CREATE TABLE processed_event (
 - Unit test ve integration test sınırı
 - Mock producer/consumer kullanım alanı
 - Embedded Kafka
-- Testcontainers Kafka
+- Testcontainers Kafka ve `@ServiceConnection`
 - Awaitility ile asenkron doğrulama
 - Retry, DLT, duplicate ve rebalance testleri
+- Yapılandırmanın kendisini test etmek
 
 ### Laboratuvar
 
 - Producer → Kafka → consumer uçtan uca testi
 - Poison pill'in DLT'ye gittiğini doğrulama
+- `always-fail` eventinin dört denemeden sonra DLT'ye ulaştığını doğrulama
 - Aynı `eventId` iki kez geldiğinde DB state'in değişmediğini doğrulama
 - Outbox publisher crash testi
+- Mevcut `KafkaListenerContainerConfigurationTests` ve `KafkaRetryStrategyProfileTests`'i temel alarak yapılandırma testlerini genişletmek
+
+### Mevcut durum
+
+Projede şu testler bulunuyor:
+
+| Test | Neyi korur |
+|---|---|
+| `KafkaLabApplicationTests` | Context'in ayağa kalkması |
+| `KafkaListenerContainerConfigurationTests` | `AckMode.RECORD` ve `concurrency=3` ayarlarının gerçekten uygulanması |
+| `KafkaRetryStrategyProfileTests` | Ders 7 ve Ders 8 profillerinin doğru listener ve topic setini üretmesi |
+
+Testler broker gerektirmez; `test` profili listener container'larını başlatmaz.
 
 ### Tamamlanma ölçütü
 
 - Kritik teslim ve hata senaryolarının otomatik testlerde çalışması
+- Sessizce yok sayılan bir yapılandırma hatasının testte kırmızı vermesi
 
 ---
 
@@ -928,6 +1110,7 @@ CREATE TABLE processed_event (
 
 - [ ] Üç broker dayanıklılık testi yapıldı.
 - [ ] Lag, DLT ve ISR alarmları çalışıyor.
+- [ ] Retry topic'leri de izleniyor.
 - [ ] TLS/SASL/ACL aktif.
 - [ ] Graceful shutdown doğrulandı.
 - [ ] Kritik hata senaryoları Testcontainers ile test ediliyor.
@@ -947,8 +1130,10 @@ CREATE TABLE processed_event (
 - State store ve changelog topic
 - Exactly-once processing mode
 
-### Bölüm B — CDC
+### Bölüm B — Kafka Connect ve CDC
 
+- Kafka Connect mimarisi: source ve sink connector, worker, converter
+- Kod yazmadan entegrasyon ile uygulama içi producer/consumer arasındaki tercih
 - Change Data Capture fikri
 - Debezium ile outbox tablosunu izleme
 - Polling publisher ile CDC karşılaştırması
@@ -958,6 +1143,7 @@ CREATE TABLE processed_event (
 
 - Sipariş durumlarından günlük sayım üreten Kafka Streams uygulaması
 - Outbox tablosunu CDC ile Kafka'ya aktaran alternatif akış
+- Ders 12'deki polling publisher ile CDC yaklaşımının gecikme ve yük karşılaştırması
 
 ### Tamamlanma ölçütü
 
@@ -1014,6 +1200,336 @@ Analytics / Kafka Streams
 
 ---
 
+# Modül 8 — Opsiyonel derinleşme
+
+Bu modül ana hattın parçası değildir. Ana hat tamamlandıktan sonra ihtiyaç duyulan konular seçilerek alınır. Ders numaraları mevcut doküman numaralandırmasını bozmamak için 31'den başlar.
+
+## ➕ Ders 31 — Share group ve kuyruk semantiği
+
+Apache Kafka 4.x ile gelen share group özelliği, bir topic'i klasik kuyruk gibi tüketmeyi mümkün kılar: partition sahipliği yerine kayıt bazlı dağıtım ve tekil onay.
+
+### Hedefler
+
+- Consumer group ile share group arasındaki temel fark
+- Partition sayısının artık paralellik üst sınırı olmaktan çıkması
+- Kayıt bazlı acknowledge ve teslim sayacı
+- Sıralama garantisinin bulunmaması
+- Hangi iş yükünün kuyruk semantiğine uygun olduğu
+
+### Laboratuvar
+
+- Aynı topic'i hem consumer group hem share group ile tüketmek
+- Partition sayısından fazla tüketici çalıştırıp iş dağılımını gözlemlemek
+
+### Not
+
+Bu özelliğin olgunluk durumu Kafka sürümüne göre değişir. Laboratuvara başlamadan önce kullanılan sürümün resmî dokümantasyonundan durumu doğrulayın.
+
+---
+
+## ➕ Ders 32 — Tiered storage ve uzun retention
+
+### Hedefler
+
+- Yerel disk ile uzak katman ayrımı
+- Uzun retention'ın maliyet etkisi
+- Replay senaryolarında uzak katmanın gecikmesi
+- Hangi topic'lerin tiered storage'a uygun olduğu
+
+---
+
+## ➕ Ders 33 — Multi-cluster, geo-replication ve DR
+
+### Hedefler
+
+- MirrorMaker 2 ile cluster'lar arası replikasyon
+- Active-active ve active-passive topoloji
+- Offset translation problemi
+- RTO ve RPO hedefleri
+- Failover tatbikatı
+
+---
+
+## ➕ Ders 34 — Event-driven mimari desenleri
+
+### Hedefler
+
+- Saga ve process manager
+- Choreography ve orchestration karşılaştırması
+- CQRS ve read model besleme
+- Event sourcing ile event-driven entegrasyon farkı
+- Servis sınırlarını event akışına göre çizmek
+
+---
+
+# Ek A — Spring Boot + Kafka yapılandırma tuzakları
+
+Bu ekteki maddeler bu projede gerçekten yaşandı. Ortak özellikleri, **hata vermeden yanlış çalışmalarıdır**.
+
+## A.1 Yanlış seviyedeki ayar sessizce yok sayılır
+
+```yaml
+# YANLIŞ — spring.kafka.consumer.listener diye bir yol yoktur
+spring:
+  kafka:
+    consumer:
+      group-id: order-service
+      listener:
+        concurrency: 3
+        ack-mode: record
+```
+
+```yaml
+# DOĞRU
+spring:
+  kafka:
+    consumer:
+      group-id: order-service
+
+    listener:
+      concurrency: 3
+      ack-mode: record
+```
+
+Spring Boot bilinmeyen alanları varsayılan olarak yok sayar. Uygulama hatasız açılır, log'da uyarı çıkmaz, ancak container `AckMode.BATCH` ve `concurrency=1` ile çalışır. Ders 5 ve Ders 6 laboratuvarlarının dayandığı iki varsayım da böylece sessizce geçersiz olmuştu.
+
+**Nasıl fark edilir?**
+
+- `spring.kafka.listener.log-container-config=true` ile container yapılandırmasını log'a bastırmak
+- Actuator `/actuator/configprops` ve `/actuator/env` uçlarını incelemek
+- IDE'nin YAML tamamlaması — bilinen anahtarlar önerilir, uydurma anahtarlar önerilmez
+- **En güvenilir yol:** yapılandırmanın sonucunu test etmek
+
+```java
+@SpringBootTest
+@ActiveProfiles("test")
+class KafkaListenerContainerConfigurationTests {
+
+    @Autowired
+    private KafkaListenerEndpointRegistry registry;
+
+    @Test
+    void anaListenerRecordAckModeVeUcThreadIleCalisir() {
+        ConcurrentMessageListenerContainer<?, ?> container = mainTopicContainer();
+
+        assertThat(container.getContainerProperties().getAckMode())
+                .isEqualTo(ContainerProperties.AckMode.RECORD);
+        assertThat(container.getConcurrency()).isEqualTo(3);
+    }
+}
+```
+
+Kural: **bir ayara laboratuvarın sonucu bağlıysa, o ayarı test edin.**
+
+## A.2 `application.properties` ve `application.yaml` birlikte durmamalı
+
+İkisi de aynı dizinde bulunduğunda ikisi de yüklenir ve `.properties` daha yüksek önceliğe sahiptir. Aynı anahtar iki dosyada tanımlıysa hangisinin kazandığı ilk bakışta görünmez. Projede tek bir format seçin.
+
+## A.3 `src/test/resources/application.yaml` ana yapılandırmayı gölgeler
+
+`classpath:/application.yaml` tek bir kaynağa çözümlenir ve test classpath'i önce gelir. Test kaynaklarına aynı adla dosya koyarsanız `src/main/resources/application.yaml` **hiç yüklenmez**; bootstrap-servers, consumer ve listener ayarlarının tamamı kaybolur.
+
+Doğru yaklaşım, test ayarlarını profil dosyasına koymaktır:
+
+```text
+src/test/resources/application-test.yaml   +  @ActiveProfiles("test")
+```
+
+Böylece ana yapılandırma yüklenir, test dosyası yalnızca üzerine yazdığı anahtarları değiştirir.
+
+## A.4 `target/` altındaki eski kaynaklar temizlenmez
+
+Maven, kaynak dosyayı yeniden adlandırdığınızda `target/classes` veya `target/test-classes` altındaki eski kopyayı silmez. Yapılandırmayı değiştirdiğiniz hâlde davranış değişmiyorsa:
+
+```powershell
+mvn clean test
+```
+
+Bu proje geliştirilirken yeniden adlandırılmış bir test dosyasının eski kopyası tam olarak bu şekilde bir testin yanlış kırmızı vermesine yol açtı.
+
+## A.5 YAML'de nokta içeren Kafka ayarları
+
+Kafka'nın kendi ayarları Spring'in relaxed binding kurallarına uymaz. `properties` bloğu altında köşeli parantezli ve tırnaklı yazım gerekir:
+
+```yaml
+properties:
+  "[max.poll.records]": 100
+  "[spring.json.trusted.packages]": com.example.kafkalab.event
+```
+
+Tırnak veya köşeli parantez unutulursa anahtar `max` → `poll` → `records` şeklinde iç içe map'e dönüşür ve Kafka'ya hiç ulaşmaz.
+
+## A.6 Elle oluşturulan serializer'lar ve `spring.json.*` ayarları
+
+`DefaultKafkaProducerFactory`, kendisine örnek olarak verilen serializer'ları varsayılan olarak yapılandırır (`configureSerializers = true`) ve `DelegatingByTypeSerializer` bu çağrıyı tüm delegelerine iletir. Bu nedenle `spring.json.add.type.headers=false` ayarı, elle kurulmuş `JacksonJsonSerializer` örneğine de uygulanır.
+
+Yine de kritik bir davranışı yalnızca bu zincire dayandırmak yerine, üretilen kaydın header'larını bir kez CLI ile doğrulamak iyi bir alışkanlıktır:
+
+```powershell
+docker exec kafka-lab /opt/kafka/bin/kafka-console-consumer.sh `
+  --bootstrap-server localhost:9092 --topic order-events `
+  --from-beginning --property print.headers=true
+```
+
+## A.7 `@RetryableTopic` varsayılanları ana topic ile eşleşmez
+
+`numPartitions` varsayılanı `1`'dir. Ana topic üç partition'lıyken retry topic'i tek partition'lı kalırsa retry akışı darboğaz olur. Ayrıca `@RetryableTopic` DLT son eki `-dlt` iken `DeadLetterPublishingRecoverer` varsayılanı `<topic>.DLT`'dir; iki ders arasında geçiş yaparken topic isimleri sessizce ayrışabilir.
+
+---
+
+# Ek B — Kafka CLI komut seti
+
+Tüm komutlar `kafka-lab` container'ı üzerinden çalışır. PowerShell satır devamı karakteri `` ` ``, bash'te `\` kullanın.
+
+## Topic işlemleri
+
+```powershell
+# Listele
+docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh `
+  --bootstrap-server localhost:9092 --list
+
+# Ayrıntı: partition, leader, ISR
+docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh `
+  --bootstrap-server localhost:9092 --describe --topic order-events
+
+# Oluştur
+docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh `
+  --bootstrap-server localhost:9092 `
+  --create --topic order-events --partitions 3 --replication-factor 1
+
+# Partition sayısını artır (azaltılamaz)
+docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh `
+  --bootstrap-server localhost:9092 `
+  --alter --topic order-events --partitions 6
+
+# Sil
+docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh `
+  --bootstrap-server localhost:9092 --delete --topic order-events
+```
+
+## Kayıt okuma ve yazma
+
+```powershell
+# Baştan oku, key ve header ile
+docker exec kafka-lab /opt/kafka/bin/kafka-console-consumer.sh `
+  --bootstrap-server localhost:9092 `
+  --topic order-events --from-beginning `
+  --property print.key=true `
+  --property print.partition=true `
+  --property print.offset=true `
+  --property print.headers=true
+
+# Tek partition'ı belirli offset'ten oku
+docker exec kafka-lab /opt/kafka/bin/kafka-console-consumer.sh `
+  --bootstrap-server localhost:9092 `
+  --topic order-events --partition 0 --offset 5
+
+# Key'li kayıt yaz (poison pill üretmek için de kullanılır)
+docker exec -it kafka-lab /opt/kafka/bin/kafka-console-producer.sh `
+  --bootstrap-server localhost:9092 `
+  --topic order-events `
+  --property parse.key=true --property key.separator=:
+```
+
+## Consumer group işlemleri
+
+```powershell
+# Tüm group'lar — retry ve dlt group'ları da burada görünür
+docker exec kafka-lab /opt/kafka/bin/kafka-consumer-groups.sh `
+  --bootstrap-server localhost:9092 --list
+
+# Lag: CURRENT-OFFSET, LOG-END-OFFSET, LAG
+docker exec kafka-lab /opt/kafka/bin/kafka-consumer-groups.sh `
+  --bootstrap-server localhost:9092 --describe --group order-service
+
+# Offset'i başa al (uygulama durdurulmuş olmalı)
+docker exec kafka-lab /opt/kafka/bin/kafka-consumer-groups.sh `
+  --bootstrap-server localhost:9092 `
+  --group order-service --topic order-events `
+  --reset-offsets --to-earliest --execute
+
+# Belirli bir zamana al
+docker exec kafka-lab /opt/kafka/bin/kafka-consumer-groups.sh `
+  --bootstrap-server localhost:9092 `
+  --group order-service --topic order-events `
+  --reset-offsets --to-datetime 2026-08-23T00:00:00.000 --execute
+```
+
+`--reset-offsets` komutunu önce `--dry-run` ile çalıştırıp etkisini görmek iyi bir alışkanlıktır.
+
+## Topic yapılandırması
+
+```powershell
+# Retention süresini kısalt
+docker exec kafka-lab /opt/kafka/bin/kafka-configs.sh `
+  --bootstrap-server localhost:9092 `
+  --alter --entity-type topics --entity-name order-events-retry-2000 `
+  --add-config retention.ms=3600000
+
+# Mevcut ayarları göster
+docker exec kafka-lab /opt/kafka/bin/kafka-configs.sh `
+  --bootstrap-server localhost:9092 `
+  --describe --entity-type topics --entity-name order-events
+```
+
+## Uygulama komutları
+
+```powershell
+mvn test                                                # Testler, broker gerekmez
+mvn spring-boot:run                                     # Ders 8 — non-blocking retry
+mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"   # Ders 7 — blocking retry
+
+# İkinci instance — rebalance laboratuvarı
+mvn spring-boot:run -D"spring-boot.run.arguments=--server.port=8082 --spring.kafka.consumer.client-id=consumer-b"
+```
+
+## Event gönderme
+
+```powershell
+curl -X POST "http://localhost:8080/orders/order-1/events?type=CREATED"
+curl -X POST "http://localhost:8080/orders/retry/events?type=CREATED"
+curl -X POST "http://localhost:8080/orders/always-fail/events?type=CREATED"
+curl -X POST "http://localhost:8080/orders/invalid/events?type=CREATED"
+curl -X POST "http://localhost:8080/orders/ordering-demo/events?type=CREATED"
+curl -X POST "http://localhost:8080/orders/ordering-demo/events?type=PAID"
+```
+
+---
+
+# Ek C — Sözlük
+
+| Terim | Açıklama |
+|---|---|
+| **Broker** | Kayıtları saklayan ve dağıtan Kafka sunucusu |
+| **KRaft** | ZooKeeper'sız Kafka metadata yönetim modu |
+| **Topic** | Adlandırılmış kayıt akışı |
+| **Partition** | Topic'in sıralı ve bölünmez alt log'u; paralelliğin birimi |
+| **Offset** | Bir partition içindeki kaydın sıra numarası |
+| **Log end offset** | Partition'a yazılmış son kaydın bir sonrası |
+| **Committed offset** | Group'un bir sonraki okuyacağı offset |
+| **Lag** | Log end offset ile committed offset arasındaki fark |
+| **Consumer group** | Partition'ları paylaşarak tüketen consumer kümesi |
+| **Rebalance** | Partition sahipliğinin group içinde yeniden dağıtılması |
+| **Retention** | Kaydın topic'te saklanma süresi veya boyutu |
+| **Compaction** | Aynı key için yalnız son değerin saklanması |
+| **Tombstone** | Compacted topic'te silme anlamına gelen `null` değerli kayıt |
+| **ISR** | Leader ile senkron olan replica kümesi |
+| **Idempotent producer** | Retry sırasında kaydı çoğaltmayan producer |
+| **At-least-once** | Kaydın en az bir kez teslim edilmesi; duplicate mümkündür |
+| **Exactly-once** | Kaydın etkisinin bir kez oluşması; kapsamı sınırlıdır |
+| **DLT** | Dead Letter Topic — işlenemeyen kayıtların karantina alanı |
+| **Poison pill** | Deserialize edilemeyen, listener'a hiç ulaşmayan bozuk kayıt |
+| **Blocking retry** | Aynı thread ve partition üzerinde yeniden deneme |
+| **Non-blocking retry** | Kaydı retry topic'ine taşıyarak yeniden deneme |
+| **Head-of-line blocking** | Öndeki tek kaydın arkasındaki tüm kayıtları bekletmesi |
+| **Inbox pattern** | İşlenmiş event kimliklerini saklayarak duplicate'i engelleme |
+| **Outbox pattern** | Event'i business transaction ile aynı DB transaction'ında yazma |
+| **Dual write** | DB ve Kafka'ya ayrı ayrı yazmaktan doğan tutarsızlık riski |
+| **Schema Registry** | Event şemalarını sürümleyen ve uyumluluğu denetleyen servis |
+| **CDC** | Change Data Capture — DB değişikliklerini akışa dönüştürme |
+
+---
+
 # Şimdiye kadar öğrenilenlerin kontrol listesi
 
 ## Kafka temelleri
@@ -1031,6 +1547,7 @@ Analytics / Kafka Streams
 - [x] Kalıcı Kafka volume
 - [x] Healthcheck
 - [x] Container volume izin problemi analizi
+- [ ] AKHQ arayüzü ile topic ve lag inceleme
 
 ## Producer
 
@@ -1076,7 +1593,8 @@ Analytics / Kafka Streams
 - [x] `ErrorHandlingDeserializer`
 - [x] Non-blocking retry teorisi
 - [x] Tek ve çok retry topic seçiminin nedeni
-- [x] Retry scheduler gereksinimi
+- [x] Retry scheduler'ın rolü
+- [x] Retry topic ve consumer group isimlendirmesi
 - [ ] Non-blocking retry laboratuvarının tüm senaryoları
 - [ ] Güvenli DLT replay
 
@@ -1089,6 +1607,14 @@ Analytics / Kafka Streams
 - [ ] Kafka transactions
 - [ ] Exactly-once kapsamı
 
+## Yapılandırma ve test
+
+- [x] Sessizce yok sayılan ayar tuzağı
+- [x] Yapılandırmayı testle koruma
+- [x] Profil ile alternatif laboratuvar çalıştırma
+- [ ] Testcontainers ile uçtan uca test
+- [ ] Hata senaryolarının otomatik testleri
+
 ## Production operasyonları
 
 - [ ] Replication ve ISR
@@ -1096,7 +1622,6 @@ Analytics / Kafka Streams
 - [ ] Monitoring ve alarm
 - [ ] TLS/SASL/ACL
 - [ ] Graceful deployment
-- [ ] Testcontainers
 
 ---
 
@@ -1106,12 +1631,34 @@ Her ders aşağıdaki sırayla ilerlemelidir:
 
 1. **Kavram:** Mekanizma ve garanti sınırları açıklanır.
 2. **Yapılandırma:** Yalnızca gerekli ayarlar eklenir.
-3. **Normal senaryo:** Başarılı akış çalıştırılır.
-4. **Hata enjeksiyonu:** Crash, timeout, duplicate veya bozuk kayıt üretilir.
-5. **Kafka gözlemi:** Topic, partition, offset, group ve lag kontrol edilir.
-6. **Uygulama gözlemi:** Log, DB state ve metrikler incelenir.
-7. **Tamamlanma testi:** Dersin ölçülebilir başarı kriteri doğrulanır.
-8. **Kısa not:** Öğrenilen garanti ve trade-off tek paragrafta yazılır.
+3. **Yapılandırma doğrulaması:** Ayarın gerçekten uygulandığı log, actuator veya testle görülür.
+4. **Normal senaryo:** Başarılı akış çalıştırılır.
+5. **Hata enjeksiyonu:** Crash, timeout, duplicate veya bozuk kayıt üretilir.
+6. **Kafka gözlemi:** Topic, partition, offset, group ve lag kontrol edilir.
+7. **Uygulama gözlemi:** Log, DB state ve metrikler incelenir.
+8. **Tamamlanma testi:** Dersin ölçülebilir başarı kriteri doğrulanır.
+9. **Kısa not:** Öğrenilen garanti ve trade-off tek paragrafta yazılır.
+
+Üçüncü adım bu denetimden sonra eklendi: yanlış seviyedeki bir ayar yüzünden iki dersin laboratuvarı, hiç hata vermeden yanlış varsayımla çalışmıştı.
+
+## Ders dokümanı şablonu
+
+Yeni ders dokümanları mevcut yapıyı izlemelidir:
+
+```markdown
+# Ders N — Başlık
+
+Kısa giriş: bu ders neyi çözüyor?
+
+## Dersin hedefi
+## 1..N — Konu bölümleri
+## Laboratuvar
+## Bu dersten kalması gerekenler
+## Kontrol listesi
+## Kaynaklar
+```
+
+Dosya adı kalıbı: `docs/kafka-ders-NN-kisa-baslik.md`
 
 ## Önerilen ritim
 
@@ -1120,20 +1667,37 @@ Her ders aşağıdaki sırayla ilerlemelidir:
 - Her önemli konuda en az bir başarısızlık senaryosu
 - Koddan önce garanti ve failure window analizi
 - “Çalıştı” yerine topic, offset, DB state ve metrikle doğrulama
+- Laboratuvarın dayandığı her kritik ayar için bir test
 
 ---
 
 # Sıradaki adım
 
-Önce Ders 8 laboratuvarı tamamlanmalıdır:
+## 1. Ders 8 laboratuvarını canlı broker üzerinde bitir
 
-1. `RetryTopicSchedulerWrapper` ile uygulamayı başlat.
-2. Fixed delay kullanılacaksa tek `order-events-retry` topic'ini doğrula.
-3. `retry`, `always-fail`, `invalid` ve `ordering-demo` senaryolarını çalıştır.
-4. Topic, attempt ve DLT loglarını kaydet.
-5. Ordering kaybını gözlemle.
+```powershell
+docker compose -f docker/docker-compose.yml up -d
+mvn spring-boot:run
+```
 
-Ardından **Ders 9 — Idempotent consumer ve inbox pattern** konusuna geçilecektir.
+Ardından sırasıyla:
+
+1. Beş topic'in oluştuğunu `kafka-topics.sh --list` ile doğrula.
+2. `retry`, `always-fail`, `invalid` ve `ordering-demo` senaryolarını çalıştır.
+3. Topic, attempt ve DLT loglarını kaydet.
+4. `ordering-demo` ile sıralama kaybını gözlemle.
+5. Retry consumer group'larının lag'ini ayrı ayrı incele.
+6. `blocking-retry` profiliyle aynı senaryoları tekrarlayıp iki stratejinin loglarını karşılaştır.
+
+Ayrıntılı komutlar: [Ders 8 dokümanı](kafka-ders-08-non-blocking-retry-retryable-topic.md), bölüm 11.
+
+## 2. Ders 1'e AKHQ bölümünü ekle
+
+Compose dosyasında AKHQ zaten çalışıyor ama hiçbir derste anlatılmıyor. `http://localhost:8081` üzerinden topic, partition ve lag görünümünü Ders 1'e ekleyin.
+
+## 3. Ders 9'a geç
+
+**Ders 9 — Idempotent consumer ve inbox pattern.** Bu ders PostgreSQL'i Compose'a ekler ve laboratuvarın veri tutarlılığı bölümünü başlatır. Ders 8'de gözlemlenen duplicate ve sıra bozulması sorunlarının çözümü buradan başlar.
 
 ---
 
@@ -1143,3 +1707,5 @@ Ardından **Ders 9 — Idempotent consumer ve inbox pattern** konusuna geçilece
 - [Spring for Apache Kafka Reference](https://docs.spring.io/spring-kafka/reference/)
 - [Spring Kafka Non-Blocking Retries](https://docs.spring.io/spring-kafka/reference/retrytopic.html)
 - [Spring Boot Kafka Support](https://docs.spring.io/spring-boot/reference/messaging/kafka.html)
+- [Confluent — Kafka Design Patterns](https://developer.confluent.io/patterns/)
+- [AKHQ Documentation](https://akhq.io/)

@@ -201,7 +201,7 @@ spring:
 Partition, offset ve thread adını loglayalım:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 import com.example.kafkalab.event.OrderEvent;
 import org.apache.kafka.clients.consumer.ConsumerRecord;

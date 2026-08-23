@@ -59,7 +59,7 @@ timestamp
 `PublishResponse.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 public record PublishResponse(
         boolean success,
@@ -105,7 +105,7 @@ Başarısız örnek:
 `OrderEventController.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;

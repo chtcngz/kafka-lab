@@ -164,7 +164,7 @@ Bu aynı zamanda wire format değişikliğinin topic migration gerektirebileceğ
 `KafkaTopicConfiguration.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.configuration;
 
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.context.annotation.Bean;
@@ -302,7 +302,7 @@ private final KafkaTemplate<String, OrderEvent> kafkaTemplate;
 `OrderEventController.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -406,7 +406,7 @@ public class OrderEventController {
 `PublishResponse.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 import java.util.UUID;
 
@@ -431,7 +431,7 @@ HTTP response'a `eventId` eklemek operasyonel takip açısından önemlidir. Log
 `OrderEventConsumer.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 import com.example.kafkalab.event.OrderEvent;
 import org.apache.kafka.clients.consumer.ConsumerRecord;

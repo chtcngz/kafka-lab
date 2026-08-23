@@ -48,6 +48,11 @@ spring:
         "[max.poll.records]": 100
         "[max.poll.interval.ms]": 300000
 
-      listener:
-        concurrency: 3
-        ack-mode: record
+    # DİKKAT: Bu blok `spring.kafka.listener` altındadır, `spring.kafka.consumer`
+    # altında DEĞİL. Yanlışlıkla consumer altına girintilenirse Spring Boot
+    # bilinmeyen alanı sessizce yok sayar ve container varsayılanlara döner:
+    # AckMode.BATCH ve concurrency=1. Ders 5 ve Ders 6 laboratuvarları bozulur.
+    # Regresyon testi: KafkaListenerContainerConfigurationTests
+    listener:
+      concurrency: 3
+      ack-mode: record
