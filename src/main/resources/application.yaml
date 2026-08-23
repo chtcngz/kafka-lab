@@ -2,6 +2,32 @@ spring:
   application:
     name: kafka-lab
 
+  # Ders 9 — idempotent consumer / inbox pattern.
+  # Veritabanı docker/docker-compose.yml içindeki `postgres` servisidir.
+  # Gömülü bir veritabanı (H2) kullanılmaz; davranış farkları gerçek
+  # hataları gizler.
+  datasource:
+    url: jdbc:postgresql://localhost:5432/kafkalab
+    username: kafkalab
+    password: kafkalab
+
+  jpa:
+    # Şemayı Hibernate DEĞİL Liquibase üretir. `validate`, entity ile
+    # tablonun ayrıştığı anda uygulamayı açılışta durdurur; `update`
+    # olsaydı Hibernate şemayı sessizce değiştirir ve changelog gerçeği
+    # anlatmaz olurdu.
+    hibernate:
+      ddl-auto: validate
+
+    # Listener thread'inde açık kalan bir persistence context istemiyoruz.
+    open-in-view: false
+
+    properties:
+      "[hibernate.jdbc.time_zone]": UTC
+
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
   kafka:
     bootstrap-servers: localhost:9092
 

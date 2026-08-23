@@ -3,7 +3,6 @@ package com.example.kafkalab.adapter.in.messaging;
 import com.example.kafkalab.adapter.messaging.OrderEventMessage;
 import com.example.kafkalab.adapter.messaging.OrderEventTopics;
 import com.example.kafkalab.application.port.in.ProcessOrderEventUseCase;
-import com.example.kafkalab.domain.model.DeliveryAttempt;
 import com.example.kafkalab.domain.model.OrderEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,9 +10,6 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.context.annotation.Profile;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
-
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Ders 7 — blocking retry laboratuvarı.
@@ -29,6 +25,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * içindeki {@code DefaultErrorHandler} tarafından aynı thread üzerinde
  * yapılır; retry süresince partition ilerlemez.
  *
+ * <p>Blocking retry'de teslim denemesi hiçbir header'da taşınmaz. Ders
+ * 9'a kadar deneme sayısı bu sınıfın içinde, bellekte tutulan bir
+ * {@code ConcurrentHashMap} ile sayılıyordu; uygulama yeniden
+ * başladığında ya da partition başka bir consumer'a geçtiğinde sayaç
+ * sıfırlanıyordu. Sayaç artık kalıcı depodadır ve uygulama katmanı
+ * tarafından çözülür — listener yalnızca eventi teslim eder.
+ *
  * <p>{@link OrderEventConsumer} ile aynı portu çağırır; iki laboratuvar
  * arasındaki tek fark hata yönetimidir.
  */
@@ -40,18 +43,6 @@ public class BlockingRetryOrderEventConsumer {
 
     private final ProcessOrderEventUseCase processOrderEvent;
 
-    /*
-     * Blocking retry'de teslim denemesi header'da taşınmaz; retry aynı
-     * çağrı zincirinde yapılır. Deneme sayısını görebilmek için yalnızca
-     * laboratuvara özel, bellekte tutulan bir sayaç kullanıyoruz.
-     *
-     * Üretimde bu sayaç doğru değildir: uygulama yeniden başladığında veya
-     * partition başka bir consumer'a geçtiğinde sıfırlanır. Gerçek
-     * idempotency için kalıcı bir veri deposu gerekir (Ders 9).
-     */
-    private final ConcurrentHashMap<UUID, DeliveryAttempt> attempts =
-            new ConcurrentHashMap<>();
-
     @KafkaListener(
             topics = OrderEventTopics.MAIN,
             groupId = OrderEventTopics.CONSUMER_GROUP
@@ -59,12 +50,6 @@ public class BlockingRetryOrderEventConsumer {
     public void consume(ConsumerRecord<String, OrderEventMessage> record) {
 
         OrderEvent event = record.value().toDomain();
-
-        DeliveryAttempt attempt = attempts.merge(
-                event.getEventId(),
-                DeliveryAttempt.first(),
-                (current, ignored) -> current.next()
-        );
 
         log.info(
                 """
@@ -76,7 +61,6 @@ public class BlockingRetryOrderEventConsumer {
                           eventId={}
                           orderId={}
                           eventType={}
-                          attempt={}
                         """,
                 record.topic(),
                 record.partition(),
@@ -84,16 +68,9 @@ public class BlockingRetryOrderEventConsumer {
                 record.key(),
                 event.getEventId(),
                 event.getOrderId(),
-                event.getEventType(),
-                attempt
+                event.getEventType()
         );
 
-        /*
-         * Hata fırlarsa sayaç silinmez; bir sonraki blocking retry aynı
-         * sayacı görerek artırmaya devam eder.
-         */
-        processOrderEvent.process(event, attempt);
-
-        attempts.remove(event.getEventId());
+        processOrderEvent.process(event);
     }
 }

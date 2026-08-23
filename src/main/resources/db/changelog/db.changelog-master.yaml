@@ -1,0 +1,16 @@
+# Liquibase master changelog.
+#
+# Bu dosya yalnızca bir `include` listesidir; changeset içermez. Şema
+# değişikliği her zaman `changes/` altına yeni bir dosya olarak eklenir.
+# Uygulanmış bir changeset asla değiştirilmez — düzeltme yeni changeset
+# ile yapılır (checksum çakışmasını önlemek için).
+databaseChangeLog:
+
+  - include:
+      file: db/changelog/changes/0001-processed-event.yaml
+
+  - include:
+      file: db/changelog/changes/0002-event-delivery.yaml
+
+  - include:
+      file: db/changelog/changes/0003-customer-order.yaml

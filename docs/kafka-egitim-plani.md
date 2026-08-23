@@ -17,12 +17,12 @@
 | Durum | Ders sayısı |
 |---|---:|
 | ✅ Tamamlandı | 7 |
-| 🟨 Devam ediyor | 1 |
-| ⬜ Planlandı | 22 |
+| 🟨 Devam ediyor | 2 |
+| ⬜ Planlandı | 21 |
 | ➕ Opsiyonel | 4 |
 | **Ana hat toplamı** | **30** |
 
-Yaklaşık ilerleme: **%25**. Ders 8'in konu anlatımı, kodu ve dokümanı tamamlanmıştır; canlı broker üzerinde beş senaryonun doğrulanması beklemektedir.
+Yaklaşık ilerleme: **%28**. Ders 8 ve Ders 9'un konu anlatımı, kodu ve dokümanı tamamlanmıştır; ikisinin de canlı broker üzerinde senaryo doğrulaması beklemektedir. Ders 9'un davranışı gerçek PostgreSQL'e karşı koşan testlerle doğrulanmıştır; kalan doğrulama uçtan uca Kafka akışıdır.
 
 ---
 
@@ -38,7 +38,8 @@ Yaklaşık ilerleme: **%25**. Ders 8'in konu anlatımı, kodu ve dokümanı tama
 | 6 | Consumer rebalancing | ✅ | [kafka-ders-06](kafka-ders-06-consumer-rebalancing.md) |
 | 7 | Blocking retry, DLT ve poison pill | ✅ | [kafka-ders-07](kafka-ders-07-blocking-retry-dlt-poison-pill.md) |
 | 8 | Non-blocking retry ve `@RetryableTopic` | 🟨 | [kafka-ders-08](kafka-ders-08-non-blocking-retry-retryable-topic.md) |
-| 9–30 | — | ⬜ | Ders sırası geldiğinde yazılacak |
+| 9 | Idempotent consumer ve inbox pattern | 🟨 | [kafka-ders-09](kafka-ders-09-idempotent-consumer-inbox-pattern.md) |
+| 10–30 | — | ⬜ | Ders sırası geldiğinde yazılacak |
 
 ---
 
@@ -75,11 +76,12 @@ Aşağıdakiler tahmin değil, bu projede ölçülmüş sonuçlardır.
 Bunlar hata değil, ilerideki derslerde bilinçli olarak ele alınacak konulardır.
 
 1. **DLT'de poison pill döngüsü.** DLT listener'ı aynı deserializer'ı kullandığı için bozuk kayıt DLT'de de deserialize edilemez ve `ALWAYS_RETRY_ON_ERROR` nedeniyle döngüye girebilir. → Ders 11.
-2. **Bellekteki deneme sayacı.** `BlockingRetryOrderEventConsumer` içindeki sayaç yalnızca laboratuvar içindir; restart veya rebalance sonrasında sıfırlanır. → Ders 9.
-3. **Idempotency yok.** Aynı event iki kez işlenirse yan etki iki kez oluşur. → Ders 9.
+2. ~~**Bellekteki deneme sayacı.**~~ Sayaç Ders 9'da `event_delivery` tablosuna taşındı; restart ve rebalance sonrasında korunuyor. ✅
+3. ~~**Idempotency yok.**~~ Ders 9'da inbox tablosu eklendi; aynı `eventId` ikinci kez işlenmiyor. ✅
 4. **Tek broker.** `replication-factor=1` ile hiçbir dayanıklılık garantisi yoktur. → Ders 24.
 5. **Şema yönetimi yok.** `schemaVersion` bir alandır, Schema Registry değildir. → Ders 14.
-6. **Otomatik test yok denecek kadar az.** Yalnızca yapılandırma testleri var; uçtan uca teslim testi yok. → Ders 28.
+6. **Uçtan uca teslim testi yok.** Ders 9 ile veritabanı tarafı gerçek PostgreSQL'e karşı test ediliyor; broker'ı da içeren uçtan uca test hâlâ eksik. → Ders 28.
+7. **Inbox tablosu temizlenmiyor.** `processed_event` ve `event_delivery` sonsuza kadar büyür; retention politikası gerekir. → Ders 11.
 
 ---
 
@@ -102,6 +104,12 @@ Bunlar hata değil, ilerideki derslerde bilinçli olarak ele alınacak konulard�
 | Varsayılan retry | `@RetryableTopic`, exponential backoff, non-blocking |
 | Alternatif retry | `blocking-retry` profili → `DefaultErrorHandler` |
 | Retry scheduler | `RetryTopicSchedulerWrapper` + `ThreadPoolTaskScheduler` (opsiyonel; kontrol için tercih edildi) |
+| Veritabanı | PostgreSQL 18 — `docker/docker-compose.yml` içindeki `postgres` servisi |
+| Şema yönetimi | Liquibase — `db/changelog/db.changelog-master.yaml`, `ddl-auto=validate` |
+| Idempotency | Inbox tablosu `processed_event`, anahtar `(event_id, consumer_name)` |
+| Teslim sayacı | `event_delivery` tablosu; iş transaction'ından bağımsız (`REQUIRES_NEW`) |
+| İş durumu | `customer_order` tablosu; `handled_event_count` |
+| Test veritabanı | Testcontainers + `@ServiceConnection` (gerçek PostgreSQL) |
 | Yönetim arayüzü | AKHQ — `http://localhost:8081` |
 
 ## Profiller
@@ -126,6 +134,8 @@ com.example.kafkalab
 │   │   ├── OrderEventType                Event tipi (enum)
 │   │   ├── OrderId                       Value object; partition anahtarı ve senaryo sahibi
 │   │   ├── DeliveryAttempt               Value object; 1 tabanlı teslim denemesi
+│   │   ├── CustomerOrder                 Ders 9 — kalıcı iş durumu; sayacı kendisi artırır
+│   │   ├── ConsumerName                  Ders 9 — inbox anahtarının tüketici parçası
 │   │   └── LabScenario                   Laboratuvarın hata simülasyon kuralı
 │   └── exception
 │       ├── InvalidOrderEventException    Kalıcı hata
@@ -134,15 +144,18 @@ com.example.kafkalab
 │   ├── port
 │   │   ├── in
 │   │   │   ├── PublishOrderEventUseCase  REST → event yayınlama sözleşmesi
-│   │   │   ├── PublishOrderEventCommand  Use case girdisi
+│   │   │   ├── PublishOrderEventCommand  Use case girdisi (opsiyonel eventId → replay)
 │   │   │   └── ProcessOrderEventUseCase  Listener → event işleme sözleşmesi
 │   │   └── out
 │   │       ├── OrderEventPublisherPort   Dış dünyaya yayınlama sözleşmesi
 │   │       ├── PublishReceipt            topic/partition/offset makbuzu
-│   │       └── OrderEventPublishFailedException
+│   │       ├── OrderEventPublishFailedException
+│   │       ├── ProcessedEventPort        Ders 9 — inbox sözleşmesi
+│   │       ├── DeliveryLogPort           Ders 9 — kalıcı teslim sayacı sözleşmesi
+│   │       └── CustomerOrderRepositoryPort  Ders 9 — iş durumu sözleşmesi
 │   └── service
 │       ├── PublishOrderEventService      Eventi üretir, porta verir
-│       └── ProcessOrderEventService      Kararı domain'e bırakır, sonucu loglar
+│       └── ProcessOrderEventService      Ders 9 — idempotency guard + iş, tek transaction
 ├── adapter
 │   ├── in
 │   │   ├── web
@@ -152,16 +165,34 @@ com.example.kafkalab
 │   │       ├── OrderEventConsumer               Ders 8 listener'ı
 │   │       └── BlockingRetryOrderEventConsumer  Ders 7 listener'ı
 │   ├── out
-│   │   └── messaging
-│   │       └── KafkaOrderEventPublisher  Outbound port'un Kafka uygulaması
+│   │   ├── messaging
+│   │   │   └── KafkaOrderEventPublisher  Outbound port'un Kafka uygulaması
+│   │   └── persistence                   Ders 9 — JPA entity'leri ve adapter'lar
+│   │       ├── EventConsumerKey          (event_id, consumer_name) bileşik anahtarı
+│   │       ├── ProcessedEventEntity      Inbox satırı; Persistable ile INSERT zorlar
+│   │       ├── EventDeliveryEntity       Teslim sayacı satırı
+│   │       ├── CustomerOrderEntity       İş durumu satırı; domain modeli DEĞİLDİR
+│   │       └── ...PersistenceAdapter     Üç outbound port'un uygulaması
 │   └── messaging
 │       ├── OrderEventMessage             Kafka JSON sözleşmesi (wire format)
 │       └── OrderEventTopics              Topic ve consumer group adları
 └── configuration
+    ├── EventProcessingConfiguration      Ders 9 — ConsumerName bean'i (inbox kimliği)
     ├── KafkaErrorConfiguration           Ders 7 — DefaultErrorHandler (blocking-retry profili)
     ├── KafkaProducerConfiguration        DelegatingByTypeSerializer + KafkaTemplate
     ├── KafkaRetryConfiguration           Ders 8 — retry topic altyapısı ve scheduler
     └── KafkaTopicConfiguration           order-events ve order-events-dlt
+```
+
+Veritabanı şeması:
+
+```text
+src/main/resources/db/changelog
+├── db.changelog-master.yaml              Yalnızca include listesi
+└── changes
+    ├── 0001-processed-event.yaml         Inbox tablosu
+    ├── 0002-event-delivery.yaml          Kalıcı teslim sayacı
+    └── 0003-customer-order.yaml          Ölçülebilir iş durumu
 ```
 
 ## Event sözleşmesi
@@ -598,35 +629,83 @@ Bu adımlar çalışan bir broker gerektirir:
 
 ---
 
-## ⬜ Ders 9 — Idempotent consumer ve inbox pattern
+## 🟨 Ders 9 — Idempotent consumer ve inbox pattern
 
-### Hedefler
+📄 [kafka-ders-09-idempotent-consumer-inbox-pattern.md](kafka-ders-09-idempotent-consumer-inbox-pattern.md)
 
-- Aynı `eventId` ikinci kez geldiğinde yan etkinin tekrarlanmasını engellemek
-- Kafka offset commit ile veritabanı transaction'ının neden atomik olmadığını görmek
-- Inbox tablosu ve unique constraint kullanmak
+### Öğrenilen konular
 
-### Tasarım
+- "En az bir kez" teslimin duplicate kaynakları
+- Offset commit ile DB transaction'ının neden atomik olmadığı (dual write)
+- Idempotency anahtarı olarak `eventId`; `orderId` neden uygun değil
+- Inbox pattern: guard → iş → damga, tek transaction
+- Birincil anahtar kısıtının uygulama kodundan daha güvenilir olması
+- Liquibase changelog düzeni ve `ddl-auto=validate`
+- JPA entity'sinin domain modelinden ayrı tutulması
+- Farklı transaction ömrü → farklı tablo (`processed_event` ve `event_delivery`)
+- `REQUIRES_NEW` ile iş transaction'ından bağımsız sayaç
+- Testcontainers + `@ServiceConnection` ile gerçek PostgreSQL'e karşı test
+
+### Uygulanan tasarım
 
 ```sql
 CREATE TABLE processed_event (
-    event_id UUID PRIMARY KEY,
-    consumer_name VARCHAR(100) NOT NULL,
-    processed_at TIMESTAMP WITH TIME ZONE NOT NULL
+    event_id      UUID                     NOT NULL,
+    consumer_name VARCHAR(100)             NOT NULL,
+    processed_at  TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT pk_processed_event PRIMARY KEY (event_id, consumer_name)
 );
 ```
 
-### Laboratuvar
+Birincil anahtar planın ilk taslağındaki gibi yalnız `event_id` değil, `(event_id, consumer_name)` çiftidir: `consumer_name` sütunu zaten "hangi tüketici" sorusunu yanıtlıyorsa anahtarın parçası olmalıdır; aksi hâlde ikinci bir mantıksal tüketici eklendiği gün aynı eventi işleyemez.
 
-- PostgreSQL'i Compose'a eklemek
-- Business update ve `processed_event` insert işlemini aynı DB transaction'ında yapmak
-- Aynı event'i iki kez göndererek ikinci işlemin yan etki üretmediğini göstermek
-- DB commit sonrasında, Kafka commit öncesinde crash simülasyonu yapmak
-- `BlockingRetryOrderEventConsumer` içindeki bellek tabanlı sayacı kalıcı depoyla değiştirmek
+İki tablo daha eklendi:
+
+```sql
+CREATE TABLE event_delivery (      -- kalıcı teslim sayacı (Ders 7'nin bellekteki sayacı)
+    event_id UUID, consumer_name VARCHAR(100),
+    attempt_count INTEGER NOT NULL,
+    first_seen_at TIMESTAMPTZ NOT NULL, last_seen_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (event_id, consumer_name)
+);
+
+CREATE TABLE customer_order (      -- ölçülebilir iş durumu
+    order_id VARCHAR(100) PRIMARY KEY,
+    handled_event_count INTEGER NOT NULL,
+    last_event_type VARCHAR(30) NOT NULL,
+    last_event_at TIMESTAMPTZ NOT NULL
+);
+```
+
+### Doğrulanmış davranışlar
+
+Gerçek PostgreSQL'e karşı koşan `OrderEventInboxPersistenceTest` ile ölçüldü:
+
+| Konu | Doğrulanan sonuç |
+|---|---|
+| Duplicate teslimat | `handled_event_count` bir kez artıyor, `processed_event` tek satır |
+| Başarısız işleme | İş güncellemesi ve damga birlikte geri alınıyor |
+| Birincil anahtar kısıtı | Aynı damganın ikinci yazımı `DataIntegrityViolationException` |
+| Teslim sayacı | İş transaction'ı geri alınsa da artmış kalıyor (`REQUIRES_NEW`) |
+| Tüketici ayrımı | Aynı event farklı `consumer_name` için ayrı damga taşıyor |
+| Liquibase | Üç changeset uygulanıyor, `ddl-auto=validate` şemayı onaylıyor |
+
+### Ders 9'u tamamlamak için kalan kontroller
+
+Bu adımlar çalışan bir broker gerektirir:
+
+- [ ] Aynı `eventId` REST ile ikinci kez gönderildiğinde "Duplicate event atlandı" logu görülmeli.
+- [ ] Offset `--to-earliest` ile geri alınıp uygulama yeniden başlatıldığında `customer_order` değişmemeli.
+- [ ] `always-fail` eventinden sonra `customer_order` ve `processed_event` boş kalmalı.
+- [ ] `blocking-retry` profilinde uygulama yeniden başlatılsa da `event_delivery.attempt_count` devam etmeli.
+- [ ] Non-blocking retry ile başarılı olan bir event, aynı kimlikle tekrar gönderildiğinde retry topic'lerine hiç uğramamalı.
+- [ ] `docker compose` ile ayağa kalkan PostgreSQL'de üç changeset'in uygulandığı `databasechangelog` ile doğrulanmalı.
 
 ### Tamamlanma ölçütü
 
 - Duplicate delivery gerçekleşse bile business state'in bir kez değişmesi
+- İş güncellemesi ile inbox damgasının aynı transaction'da olduğunu gösterebilmek
+- Doğruluğun uygulama kodunda değil veritabanı kısıtında durduğunu açıklayabilmek
 
 ---
 
@@ -642,7 +721,7 @@ CREATE TABLE processed_event (
 
 ### Laboratuvar
 
-- Sipariş durumunu `CREATED → PAID → SHIPPED` state machine ile saklamak
+- Sipariş durumunu `CREATED → PAID → SHIPPED` state machine ile saklamak (Ders 9'un `customer_order` tablosuna yeni bir changeset ile `status` sütunu eklenir)
 - Geçersiz state transition için kalıcı hata üretmek
 - Transaction rollback sonrasında event'in retry edilmesini gözlemlemek
 - Ders 8'deki `ordering-demo` senaryosunu tekrarlayıp state machine'in `PAID`'i erken kabul etmediğini doğrulamak
@@ -1402,6 +1481,38 @@ docker exec kafka-lab /opt/kafka/bin/kafka-console-consumer.sh `
 ## A.7 `@RetryableTopic` varsayılanları ana topic ile eşleşmez
 
 `numPartitions` varsayılanı `1`'dir. Ana topic üç partition'lıyken retry topic'i tek partition'lı kalırsa retry akışı darboğaz olur. Ayrıca `@RetryableTopic` DLT son eki `-dlt` iken `DeadLetterPublishingRecoverer` varsayılanı `<topic>.DLT`'dir; iki ders arasında geçiş yaparken topic isimleri sessizce ayrışabilir.
+
+## A.8 Spring Boot 4'te `liquibase-core` tek başına Liquibase'i çalıştırmaz
+
+Spring Boot 4'te otomatik yapılandırma modüllere bölünmüştür. `org.liquibase:liquibase-core` yalnızca kütüphanedir; changelog'u açılışta uygulayan `LiquibaseAutoConfiguration` `org.springframework.boot:spring-boot-liquibase` modülündedir.
+
+```xml
+<!-- YETMEZ: kütüphane var, otomatik yapılandırma yok -->
+<dependency>
+    <groupId>org.liquibase</groupId>
+    <artifactId>liquibase-core</artifactId>
+</dependency>
+
+<!-- DOĞRU: modül liquibase-core'u da getirir -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-liquibase</artifactId>
+</dependency>
+```
+
+Eksikse Liquibase **hiç çalışmaz ve hata vermez**. Bu proje `ddl-auto: validate` kullandığı için hata açılışta yakalandı:
+
+```text
+Schema validation: missing table [customer_order]
+```
+
+`ddl-auto` `update` olsaydı Hibernate tabloları kendisi kurar, changelog hiç uygulanmaz ve sorun ancak başka bir ortamda ortaya çıkardı. Bu, sıkı ayarların sessiz hatayı nasıl gürültülü hâle getirdiğine iyi bir örnektir.
+
+## A.9 `repository.save()` her zaman `INSERT` değildir
+
+Anahtarı dışarıdan atanmış (`@EmbeddedId`, `@Id` ile elle verilen) bir entity'de Spring Data kaydın yeni olup olmadığını bilemez ve `merge` çağırır: mevcut satır **güncellenir**. Idempotency için birincil anahtar kısıtına güveniliyorsa bu davranış korumayı tamamen ortadan kaldırır — ikinci yazma hata vermez.
+
+Çözüm `Persistable` uygulamaktır; ancak `isNew()` sabit `true` dönerse bu kez `delete()` ve `deleteAll()` sessizce hiçbir şey yapmaz. Doğrusu `@Transient` bir bayrak ile `@PostLoad`/`@PostPersist` geri çağrılarıdır (bkz. `ProcessedEventEntity`).
 
 ---
 

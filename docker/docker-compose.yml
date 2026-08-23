@@ -67,6 +67,36 @@ services:
     depends_on:
       - kafka
 
+  # Ders 9 — idempotent consumer / inbox pattern.
+  # Uygulamanın inbox tablosu ve iş durumu burada durur. Gömülü bir
+  # veritabanı (H2) bilerek kullanılmaz: davranış farkları gerçek
+  # hataları gizler.
+  postgres:
+    image: postgres:18-alpine
+    container_name: kafka-lab-postgres
+    hostname: postgres
+
+    ports:
+      - "5432:5432"
+
+    environment:
+      POSTGRES_DB: kafkalab
+      POSTGRES_USER: kafkalab
+      POSTGRES_PASSWORD: kafkalab
+
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kafkalab -d kafkalab"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+    restart: unless-stopped
+
 
 volumes:
   kafka-data:
+  postgres-data:

@@ -129,9 +129,8 @@ record değildir — kapsülleme ve kurucu doğrulaması gerekir.
 
 ## 4. Veritabanı: PostgreSQL + Liquibase
 
-Bu laboratuvarın **henüz veritabanı ihtiyacı yok**; bu yüzden JPA, sürücü ve
-Liquibase bağımlılıkları `pom.xml`'de bilerek yer almıyor. İhtiyaç doğduğunda
-(örneğin Ders 9 — idempotent consumer / inbox pattern) kurallar şunlardır:
+Veritabanı Ders 9 (idempotent consumer / inbox pattern) ile devreye girdi.
+Kurallar şunlardır:
 
 - **Veritabanı PostgreSQL'dir.** H2, HSQLDB ya da başka bir gömülü veritabanı
   "test kolaylığı" için bile kullanılmaz; davranış farkları gerçek hataları
@@ -161,9 +160,27 @@ Liquibase bağımlılıkları `pom.xml`'de bilerek yer almıyor. İhtiyaç doğd
   Entity ve Spring Data repository'si `adapter/out/persistence` altında durur;
   application katmanı yalnızca `application/port/out` altındaki repository
   portunu görür. Domain ↔ entity çevirisi adapter'da yapılır.
-- Beklenen bağımlılıklar: `spring-boot-starter-data-jpa`,
-  `org.postgresql:postgresql` (runtime), `org.liquibase:liquibase-core`,
-  test tarafında `spring-boot-testcontainers` + `postgresql` container.
+- Bağımlılıklar: `spring-boot-starter-data-jpa`,
+  `org.springframework.boot:spring-boot-liquibase`,
+  `org.postgresql:postgresql` (runtime); test tarafında
+  `spring-boot-testcontainers`, `org.testcontainers:testcontainers-junit-jupiter`
+  ve `org.testcontainers:testcontainers-postgresql`.
+- **`liquibase-core` tek başına yetmez.** Spring Boot 4'te otomatik
+  yapılandırma modüllere bölünmüştür; changelog'u açılışta uygulayan
+  `LiquibaseAutoConfiguration` `spring-boot-liquibase` modülündedir. Eksikse
+  Liquibase sessizce hiç çalışmaz.
+- Anahtarı dışarıdan atanan bir entity'de `repository.save()` `merge` çağırır
+  ve mevcut satırı günceller; birincil anahtar kısıtı devreye girmez.
+  Idempotency bu kısıta dayanıyorsa entity `Persistable` uygulamalıdır
+  (bkz. `ProcessedEventEntity`). `isNew()` sabit `true` dönerse bu kez
+  `delete()` sessizce çalışmaz — `@Transient` bayrak + `@PostLoad`/
+  `@PostPersist` kullanılır.
+- Farklı transaction ömrüne sahip veriler farklı tablolarda durur. Inbox
+  damgası iş transaction'ı ile birlikte commit olur; teslim sayacı
+  (`event_delivery`) `REQUIRES_NEW` ile bağımsız commit edilir.
+- Transaction sınırı use case'te çizilir; listener'da ya da repository'de
+  değil. Adapter'lar kendi transaction'larını açmaz (bağımsız commit
+  gereken tek istisna teslim sayacıdır).
 
 ---
 
@@ -196,7 +213,11 @@ Liquibase bağımlılıkları `pom.xml`'de bilerek yer almıyor. İhtiyaç doğd
   değişecekse önce bu testi güncelle, sonra kodu.
 - Test metotları Türkçe ve niyet anlatan adlar taşır
   (`retrySiparisiUcuncuDenemedeBasariliOlur`).
-- `mvn test` broker gerektirmez; `test` profili listener'ları başlatmaz.
+- `mvn test` broker gerektirmez (`test` profili listener'ları başlatmaz) ama
+  **Docker gerektirir**: Spring context'i açan testler Testcontainers ile
+  gerçek PostgreSQL başlatır.
+- Transaction, rollback ve veritabanı kısıtı davranışı sahte portlarla
+  doğrulanamaz; bunlar gerçek PostgreSQL'e karşı koşan testlere bırakılır.
 
 ---
 
@@ -213,8 +234,11 @@ Liquibase bağımlılıkları `pom.xml`'de bilerek yer almıyor. İhtiyaç doğd
 ## 8. Komutlar
 
 ```powershell
-mvn test                                                  # tüm testler
+mvn test                                                  # tüm testler (Docker gerekir)
 mvn spring-boot:run                                       # Ders 8 — non-blocking retry
 mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"   # Ders 7
-docker compose -f docker/docker-compose.yml up -d          # Kafka + AKHQ
+docker compose -f docker/docker-compose.yml up -d          # Kafka + AKHQ + PostgreSQL
+
+# Veritabanına bağlan
+docker exec -it kafka-lab-postgres psql -U kafkalab -d kafkalab
 ```

@@ -9,6 +9,7 @@ import com.example.kafkalab.domain.model.OrderEventType;
 import com.example.kafkalab.domain.model.OrderId;
 import org.junit.jupiter.api.Test;
 
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
@@ -22,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PublishOrderEventServiceTest {
 
     private static final PublishOrderEventCommand COMMAND =
-            new PublishOrderEventCommand(
+            PublishOrderEventCommand.issue(
                     OrderId.of("order-1"),
                     OrderEventType.CREATED
             );
@@ -93,6 +94,27 @@ class PublishOrderEventServiceTest {
                 .extracting(error ->
                         ((OrderEventPublishFailedException) error).getEventId())
                 .isNotNull();
+    }
+
+    @Test
+    void yenidenYayinAyniEventIdIleGonderilir() {
+
+        RecordingPublisher publisher = new RecordingPublisher();
+
+        UUID eventId = UUID.randomUUID();
+
+        new PublishOrderEventService(publisher)
+                .publish(PublishOrderEventCommand.replay(
+                        OrderId.of("order-1"),
+                        OrderEventType.CREATED,
+                        eventId
+                ))
+                .join();
+
+        assertThat(publisher.published.getEventId()).isEqualTo(eventId);
+
+        assertThat(publisher.published.getSchemaVersion())
+                .isEqualTo(OrderEvent.CURRENT_SCHEMA_VERSION);
     }
 
     @Test

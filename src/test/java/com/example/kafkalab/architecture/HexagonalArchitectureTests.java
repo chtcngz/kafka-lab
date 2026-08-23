@@ -4,6 +4,8 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import jakarta.persistence.Entity;
+import org.springframework.data.repository.Repository;
 
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -28,6 +30,8 @@ class HexagonalArchitectureTests {
     private static final String APPLICATION = "com.example.kafkalab.application..";
     private static final String ADAPTER = "com.example.kafkalab.adapter..";
     private static final String CONFIGURATION = "com.example.kafkalab.configuration..";
+    private static final String PERSISTENCE_ADAPTER =
+            "com.example.kafkalab.adapter.out.persistence..";
 
     /**
      * Bağımlılıklar yalnızca içeri doğru akar: adapter -> application -> domain.
@@ -66,8 +70,11 @@ class HexagonalArchitectureTests {
                     .because("domain modeli framework'ten bağımsız kalmalı");
 
     /**
-     * Uygulama katmanı taşıma teknolojisini bilmez; Kafka ve HTTP yalnızca
-     * adapter'larda geçer.
+     * Uygulama katmanı taşıma teknolojisini ve kalıcılık teknolojisini
+     * bilmez; Kafka, HTTP ve JPA yalnızca adapter'larda geçer.
+     *
+     * <p>{@code org.springframework.transaction} bilerek listede değildir:
+     * transaction sınırını use case çizer.
      */
     @ArchTest
     static final ArchRule uygulamaKatmaniTasimaTeknolojisiniBilmez =
@@ -78,10 +85,35 @@ class HexagonalArchitectureTests {
                             "org.springframework.kafka..",
                             "org.springframework.web..",
                             "org.springframework.http..",
+                            "org.springframework.data..",
                             "com.fasterxml.jackson..",
-                            "tools.jackson.."
+                            "tools.jackson..",
+                            "jakarta.persistence.."
                     )
-                    .because("use case'ler Kafka ya da HTTP'ye bağlanmamalı");
+                    .because("use case'ler Kafka, HTTP ya da JPA'ya "
+                            + "bağlanmamalı");
+
+    /**
+     * JPA entity'si domain modeli değildir; şemanın biçimini taşır.
+     * Yeri tek bir adapter paketidir, çeviri de orada yapılır (Ders 9).
+     */
+    @ArchTest
+    static final ArchRule jpaEntityleriYalnizcaPersistenceAdapterindaDurur =
+            classes()
+                    .that().areAnnotatedWith(Entity.class)
+                    .should().resideInAPackage(PERSISTENCE_ADAPTER)
+                    .because("entity ile domain modeli aynı sınıf olmamalı");
+
+    /**
+     * Spring Data repository'leri de adapter'da kalır; uygulama katmanı
+     * yalnızca {@code ...Port} arayüzlerini görür.
+     */
+    @ArchTest
+    static final ArchRule springDataRepositoryleriAdapterdaDurur =
+            classes()
+                    .that().areAssignableTo(Repository.class)
+                    .should().resideInAPackage(PERSISTENCE_ADAPTER)
+                    .because("kalıcılık teknolojisi porta sızmamalı");
 
     /**
      * Giriş ve çıkış adapter'ları birbirini çağırmaz; ortak nokta portlardır.

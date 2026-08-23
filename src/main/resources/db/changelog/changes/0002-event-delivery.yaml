@@ -1,0 +1,57 @@
+databaseChangeLog:
+
+  # Ders 9 — kalıcı teslim sayacı.
+  #
+  # Ders 7'nin blocking retry listener'ı deneme sayısını bellekte tutuyordu;
+  # uygulama yeniden başladığında ya da partition başka bir consumer'a
+  # geçtiğinde sayaç sıfırlanıyordu. Sayaç artık burada durur.
+  #
+  # Bu tablo bilerek inbox tablosundan ayrıdır: teslim sayacı iş
+  # transaction'ı geri alınsa bile artmış kalmalıdır, inbox damgası ise
+  # yalnızca iş güncellemesi commit olursa yazılmalıdır. Farklı transaction
+  # sınırları, farklı tablolar.
+  - changeSet:
+      id: 1
+      author: kafka-lab
+      comment: Ders 9 - kalici teslim denemesi sayaci
+
+      changes:
+        - createTable:
+            tableName: event_delivery
+            remarks: Bir eventin kac kez teslim edildigi
+            columns:
+              - column:
+                  name: event_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consumer_name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: attempt_count
+                  type: INTEGER
+                  remarks: 1 tabanli teslim denemesi sayisi
+                  constraints:
+                    nullable: false
+              - column:
+                  name: first_seen_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_seen_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+
+        - addPrimaryKey:
+            tableName: event_delivery
+            columnNames: event_id, consumer_name
+            constraintName: pk_event_delivery
+
+      rollback:
+        - dropTable:
+            tableName: event_delivery

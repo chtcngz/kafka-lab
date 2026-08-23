@@ -33,11 +33,7 @@ public class PublishOrderEventService implements PublishOrderEventUseCase {
     public CompletableFuture<PublishReceipt> publish(
             PublishOrderEventCommand command) {
 
-        OrderEvent event = OrderEvent.issue(
-                command.orderId(),
-                command.eventType(),
-                Instant.now()
-        );
+        OrderEvent event = toEvent(command);
 
         return orderEventPublisher.publish(event)
                 .exceptionally(error -> {
@@ -56,6 +52,31 @@ public class PublishOrderEventService implements PublishOrderEventUseCase {
                             cause
                     );
                 });
+    }
+
+    /**
+     * Yeni event üretir; komut bir kimlik taşıyorsa aynı eventi tekrar
+     * yayınlar. İkinci yol Ders 9'un duplicate laboratuvarı içindir:
+     * tüketicinin aynı {@code eventId}'yi ikinci kez görmesi gerekir.
+     */
+    private static OrderEvent toEvent(PublishOrderEventCommand command) {
+
+        if (command.isNewEvent()) {
+
+            return OrderEvent.issue(
+                    command.orderId(),
+                    command.eventType(),
+                    Instant.now()
+            );
+        }
+
+        return OrderEvent.restore(
+                command.eventId(),
+                OrderEvent.CURRENT_SCHEMA_VERSION,
+                command.eventType(),
+                command.orderId(),
+                Instant.now()
+        );
     }
 
     private static Throwable unwrap(Throwable error) {

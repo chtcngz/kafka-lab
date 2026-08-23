@@ -1,0 +1,45 @@
+databaseChangeLog:
+
+  # Ders 9 — laboratuvarın iş durumu.
+  #
+  # Idempotency'nin gözlemlenebilmesi için ölçülebilir bir yan etki gerekir:
+  # aynı event iki kez teslim edildiğinde `handled_event_count` bir kez
+  # artmalıdır. Sipariş durum makinesi (CREATED -> PAID -> SHIPPED) Ders
+  # 10'da bu tablonun üzerine eklenecektir.
+  - changeSet:
+      id: 1
+      author: kafka-lab
+      comment: Ders 9 - idempotency icin olculebilir is durumu
+
+      changes:
+        - createTable:
+            tableName: customer_order
+            remarks: Siparisin islenmis event ozeti
+            columns:
+              - column:
+                  name: order_id
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                    primaryKeyName: pk_customer_order
+              - column:
+                  name: handled_event_count
+                  type: INTEGER
+                  remarks: Bu siparis icin islenen event sayisi
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_event_type
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_event_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+
+      rollback:
+        - dropTable:
+            tableName: customer_order

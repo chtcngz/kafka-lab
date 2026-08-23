@@ -30,6 +30,13 @@ import java.util.concurrent.CompletionException;
  * <pre>
  * curl -X POST "http://localhost:8080/orders/order-1/events?type=CREATED"
  * </pre>
+ *
+ * <p>Ders 9'un duplicate laboratuvarı için aynı event ikinci kez
+ * gönderilebilir:
+ *
+ * <pre>
+ * curl -X POST "http://localhost:8080/orders/order-1/events?type=CREATED&amp;eventId=&lt;uuid&gt;"
+ * </pre>
  */
 @RestController
 @RequestMapping("/orders")
@@ -38,15 +45,22 @@ public class OrderEventController {
 
     private final PublishOrderEventUseCase publishOrderEvent;
 
+    /**
+     * @param eventId verilirse event yeni bir kimlik almaz, aynı kimlikle
+     *                tekrar yayınlanır; tüketicinin duplicate görmesi
+     *                böyle sağlanır (Ders 9)
+     */
     @PostMapping("/{orderId}/events")
     public CompletableFuture<ResponseEntity<PublishResponse>> publish(
             @PathVariable String orderId,
-            @RequestParam OrderEventType type) {
+            @RequestParam OrderEventType type,
+            @RequestParam(required = false) UUID eventId) {
 
-        PublishOrderEventCommand command = new PublishOrderEventCommand(
-                OrderId.of(orderId),
-                type
-        );
+        OrderId identifier = OrderId.of(orderId);
+
+        PublishOrderEventCommand command = eventId == null
+                ? PublishOrderEventCommand.issue(identifier, type)
+                : PublishOrderEventCommand.replay(identifier, type, eventId);
 
         return publishOrderEvent.publish(command)
                 .handle((receipt, error) -> error == null

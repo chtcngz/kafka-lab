@@ -1,0 +1,49 @@
+databaseChangeLog:
+
+  # Ders 9 — inbox tablosu.
+  #
+  # Bir eventin "işlendi" damgası burada durur. Damga, iş güncellemesiyle
+  # AYNI transaction içinde yazılır; ikisi birlikte commit olur ya da
+  # birlikte geri alınır. Duplicate teslimatta yan etkinin tekrarlanmasını
+  # engelleyen şey bu tablodaki birincil anahtardır.
+  #
+  # Anahtar (event_id, consumer_name) çiftidir: aynı event birden fazla
+  # mantıksal tüketici tarafından işlenebilir ve her biri kendi damgasını
+  # basar.
+  - changeSet:
+      id: 1
+      author: kafka-lab
+      comment: Ders 9 - idempotent consumer icin inbox tablosu
+
+      changes:
+        - createTable:
+            tableName: processed_event
+            remarks: Islenmis eventlerin idempotency damgasi
+            columns:
+              - column:
+                  name: event_id
+                  type: UUID
+                  remarks: Eventin tekil kimligi
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consumer_name
+                  type: VARCHAR(100)
+                  remarks: Eventi isleyen mantiksal tuketici
+                  constraints:
+                    nullable: false
+              - column:
+                  name: processed_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  remarks: Islemin commit edildigi an
+                  constraints:
+                    nullable: false
+
+        - addPrimaryKey:
+            tableName: processed_event
+            columnNames: event_id, consumer_name
+            constraintName: pk_processed_event
+
+      rollback:
+        - dropTable:
+            tableName: processed_event

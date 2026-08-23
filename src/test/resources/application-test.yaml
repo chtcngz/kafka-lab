@@ -13,8 +13,11 @@
 #     bağlanmaya çalışıp log kirletmez.
 #   - KafkaAdmin başlangıçta topic oluşturmayı denemez.
 #
-# Ders 28'de Testcontainers eklendiğinde, gerçek broker ile çalışacak
-# testler bu ayarları kendi @SpringBootTest properties bloğunda açar.
+# Ders 9'dan itibaren Spring context'i açan testler Testcontainers ile
+# gerçek bir PostgreSQL başlatır (bkz. PostgresTestContainerConfiguration);
+# veritabanı tarafı gerçek motora karşı koşar, broker hâlâ gerekmez.
+# Ders 28'de gerçek broker ile çalışacak testler aşağıdaki ayarları kendi
+# @SpringBootTest properties bloğunda açacak.
 spring:
   kafka:
     listener:
