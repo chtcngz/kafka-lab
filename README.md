@@ -4,6 +4,8 @@ Apache Kafka + Spring Boot eğitiminin laboratuvar projesi. Her ders bu proje ü
 
 **Eğitim planı ve ilerleme durumu:** [`docs/kafka-egitim-plani.md`](docs/kafka-egitim-plani.md)
 
+**Proje kuralları (mimari, Lombok, rich domain, veritabanı):** [`CLAUDE.md`](CLAUDE.md)
+
 ## Teknoloji
 
 | Bileşen | Sürüm |
@@ -12,6 +14,9 @@ Apache Kafka + Spring Boot eğitiminin laboratuvar projesi. Her ders bu proje ü
 | Spring Boot | 4.1 |
 | Spring Kafka | 4.1 |
 | Java | 21 |
+| Mimari | Hexagonal (ports and adapters) |
+| Boilerplate | Lombok |
+| Mimari testi | ArchUnit |
 | Yönetim arayüzü | AKHQ |
 
 ## Hızlı başlangıç
@@ -69,7 +74,7 @@ mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"
 | (varsayılan) | `OrderEventConsumer` | `@RetryableTopic` | `order-events`, `-retry-2000`, `-retry-4000`, `-retry-8000`, `-dlt` |
 | `blocking-retry` | `BlockingRetryOrderEventConsumer` | `DefaultErrorHandler` | `order-events`, `-dlt` |
 
-İki listener da aynı `OrderProcessingService` iş mantığını kullanır; yalnızca hata yönetimi değişir.
+İki listener da aynı `ProcessOrderEventUseCase` portunu çağırır; yalnızca hata yönetimi değişir.
 
 ## Laboratuvar senaryoları
 
@@ -102,19 +107,49 @@ Testler broker gerektirmez; `test` profili listener container'larını başlatma
 | `KafkaLabApplicationTests` | Context'in ayağa kalkması |
 | `KafkaListenerContainerConfigurationTests` | `AckMode.RECORD` ve `concurrency=3` ayarlarının gerçekten uygulanması |
 | `KafkaRetryStrategyProfileTests` | Ders 7 ve Ders 8 profillerinin doğru listener ve topic setini üretmesi |
+| `HexagonalArchitectureTests` | Katman sınırları: domain'in framework tanımaması, bağımlılığın içeri akması |
+| `OrderEventTest` | Laboratuvar senaryolarının domain modelindeki davranışı |
+| `DeliveryAttemptTest` | Teslim denemesi sayacının kuralları |
+| `OrderEventMessageTest` | Kafka JSON sözleşmesinin alan adlarıyla birlikte korunması |
+| `PublishOrderEventServiceTest` | Yayınlama use case'inin broker olmadan çalışması |
+| `ProcessOrderEventServiceTest` | Kararın domain'e bırakıldığı |
+| `OrderEventControllerTest` | HTTP sözleşmesi: 200/503/400 yanıtları ve alanları |
 
 ## Proje yapısı
+
+Proje hexagonal (ports and adapters) mimaride yazılmıştır. Bağımlılıklar yalnızca içeri doğru akar:
+
+```text
+adapter  ──▶  application (port)  ──▶  domain
+```
+
+Domain saf Java'dır; Spring ya da Kafka tanımaz. İş kuralı domain modelinin içindedir (rich domain), listener ve controller yalnızca çeviri yapar. Kuralların tamamı [`CLAUDE.md`](CLAUDE.md) dosyasındadır ve `HexagonalArchitectureTests` tarafından derleme sonrası doğrulanır.
 
 ```text
 docker/docker-compose.yml       Kafka (KRaft) + AKHQ
 docs/                           Ders dokümanları ve eğitim planı
 src/main/java/com/example/kafkalab
-├── application                 İş mantığı — OrderProcessingService
-├── configuration               Kafka producer, topic, retry ve hata yapılandırması
-├── event                       Event sözleşmesi — OrderEvent, OrderEventType
-├── exception                   Geçici ve kalıcı hata tipleri
-└── infrastructure              REST controller ve Kafka listener'ları
+├── domain                      Framework'ten bağımsız iş modeli
+│   ├── model                   OrderEvent, OrderId, DeliveryAttempt, LabScenario
+│   └── exception               Geçici ve kalıcı hata tipleri
+├── application
+│   ├── port/in                 Use case sözleşmeleri (PublishOrderEvent, ProcessOrderEvent)
+│   ├── port/out                Dış dünya sözleşmeleri (OrderEventPublisherPort)
+│   └── service                 Use case uygulamaları
+├── adapter
+│   ├── in/web                  REST controller ve HTTP sözleşmesi
+│   ├── in/messaging            Kafka listener'ları (Ders 7 ve Ders 8)
+│   ├── out/messaging           Kafka publisher
+│   └── messaging               Wire sözleşmesi (OrderEventMessage) ve topic adları
+└── configuration               Kafka producer, topic, retry ve hata yapılandırması
 ```
+
+| Katman | Neyi bilir | Neyi bilmez |
+|---|---|---|
+| `domain` | İş kuralı | Spring, Kafka, JSON, HTTP |
+| `application` | Domain ve portlar | Kafka, HTTP, veritabanı |
+| `adapter` | Kafka, HTTP, portlar | Başka bir adapter'ı |
+| `configuration` | Spring bean wiring | İş kuralını |
 
 ## Sık karşılaşılan sorunlar
 

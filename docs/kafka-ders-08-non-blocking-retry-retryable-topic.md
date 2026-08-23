@@ -1,5 +1,8 @@
 # Ders 8 — Non-Blocking Retry ve `@RetryableTopic`
 
+> **Not:** Bu ders yazıldığında proje düz paket yapısındaydı (`event`, `exception`, `infrastructure`). Proje o günden sonra hexagonal mimariye taşındı; ders metnindeki paket adları tarihsel olarak korunmuştur. Sınıfların güncel yerleri için [`CLAUDE.md`](../CLAUDE.md) ve README'deki **Proje yapısı** bölümüne bakın.
+
+
 Ders 7'de başarısız bir kayıt, yeniden denenirken partition'ı bekletiyordu. Bu derste başarısız eventi ayrı retry topic'lerine taşıyarak ana partition'ın ilerlemeye devam etmesini sağlıyoruz. Karşılığında ödediğimiz bedeli — sıralama garantisinin kaybını — ölçülebilir biçimde gözlemleyeceğiz.
 
 ## Dersin hedefi

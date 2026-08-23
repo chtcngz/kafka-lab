@@ -114,26 +114,54 @@ Bunlar hata değil, ilerideki derslerde bilinçli olarak ele alınacak konulard�
 
 ## Kod haritası
 
+Proje hexagonal (ports and adapters) mimaridedir; bağımlılıklar yalnızca içeri
+doğru akar: `adapter → application (port) → domain`. Kurallar `CLAUDE.md`
+dosyasındadır, `HexagonalArchitectureTests` tarafından doğrulanır.
+
 ```text
 com.example.kafkalab
+├── domain                                Framework'ten bağımsız iş modeli
+│   ├── model
+│   │   ├── OrderEvent                    Rich domain modeli; işlenebilirlik kararını verir
+│   │   ├── OrderEventType                Event tipi (enum)
+│   │   ├── OrderId                       Value object; partition anahtarı ve senaryo sahibi
+│   │   ├── DeliveryAttempt               Value object; 1 tabanlı teslim denemesi
+│   │   └── LabScenario                   Laboratuvarın hata simülasyon kuralı
+│   └── exception
+│       ├── InvalidOrderEventException    Kalıcı hata
+│       └── TemporaryOrderServiceException Geçici hata
 ├── application
-│   └── OrderProcessingService        İş mantığı ve hata simülasyonu
-├── configuration
-│   ├── KafkaErrorConfiguration       Ders 7 — DefaultErrorHandler (blocking-retry profili)
-│   ├── KafkaProducerConfiguration    DelegatingByTypeSerializer + KafkaTemplate
-│   ├── KafkaRetryConfiguration       Ders 8 — retry topic altyapısı ve scheduler
-│   └── KafkaTopicConfiguration       order-events ve order-events-dlt
-├── event
-│   ├── OrderEvent                    Event sözleşmesi (record)
-│   └── OrderEventType                Event tipi (enum)
-├── exception
-│   ├── InvalidOrderEventException    Kalıcı hata
-│   └── TemporaryOrderServiceException Geçici hata
-└── infrastructure
-    ├── BlockingRetryOrderEventConsumer  Ders 7 listener'ı
-    ├── OrderEventConsumer               Ders 8 listener'ı
-    ├── OrderEventController             REST → Kafka
-    └── PublishResponse                  HTTP yanıt sözleşmesi
+│   ├── port
+│   │   ├── in
+│   │   │   ├── PublishOrderEventUseCase  REST → event yayınlama sözleşmesi
+│   │   │   ├── PublishOrderEventCommand  Use case girdisi
+│   │   │   └── ProcessOrderEventUseCase  Listener → event işleme sözleşmesi
+│   │   └── out
+│   │       ├── OrderEventPublisherPort   Dış dünyaya yayınlama sözleşmesi
+│   │       ├── PublishReceipt            topic/partition/offset makbuzu
+│   │       └── OrderEventPublishFailedException
+│   └── service
+│       ├── PublishOrderEventService      Eventi üretir, porta verir
+│       └── ProcessOrderEventService      Kararı domain'e bırakır, sonucu loglar
+├── adapter
+│   ├── in
+│   │   ├── web
+│   │   │   ├── OrderEventController      REST → use case
+│   │   │   └── PublishResponse           HTTP yanıt sözleşmesi
+│   │   └── messaging
+│   │       ├── OrderEventConsumer               Ders 8 listener'ı
+│   │       └── BlockingRetryOrderEventConsumer  Ders 7 listener'ı
+│   ├── out
+│   │   └── messaging
+│   │       └── KafkaOrderEventPublisher  Outbound port'un Kafka uygulaması
+│   └── messaging
+│       ├── OrderEventMessage             Kafka JSON sözleşmesi (wire format)
+│       └── OrderEventTopics              Topic ve consumer group adları
+└── configuration
+    ├── KafkaErrorConfiguration           Ders 7 — DefaultErrorHandler (blocking-retry profili)
+    ├── KafkaProducerConfiguration        DelegatingByTypeSerializer + KafkaTemplate
+    ├── KafkaRetryConfiguration           Ders 8 — retry topic altyapısı ve scheduler
+    └── KafkaTopicConfiguration           order-events ve order-events-dlt
 ```
 
 ## Event sözleşmesi
@@ -1354,7 +1382,7 @@ Kafka'nın kendi ayarları Spring'in relaxed binding kurallarına uymaz. `proper
 ```yaml
 properties:
   "[max.poll.records]": 100
-  "[spring.json.trusted.packages]": com.example.kafkalab.event
+  "[spring.json.trusted.packages]": com.example.kafkalab.adapter.messaging
 ```
 
 Tırnak veya köşeli parantez unutulursa anahtar `max` → `poll` → `records` şeklinde iç içe map'e dönüşür ve Kafka'ya hiç ulaşmaz.

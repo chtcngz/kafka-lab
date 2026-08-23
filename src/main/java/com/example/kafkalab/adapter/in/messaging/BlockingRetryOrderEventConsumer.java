@@ -1,17 +1,19 @@
-package com.example.kafkalab.infrastructure;
+package com.example.kafkalab.adapter.in.messaging;
 
-import com.example.kafkalab.application.OrderProcessingService;
-import com.example.kafkalab.event.OrderEvent;
+import com.example.kafkalab.adapter.messaging.OrderEventMessage;
+import com.example.kafkalab.adapter.messaging.OrderEventTopics;
+import com.example.kafkalab.application.port.in.ProcessOrderEventUseCase;
+import com.example.kafkalab.domain.model.DeliveryAttempt;
+import com.example.kafkalab.domain.model.OrderEvent;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Ders 7 — blocking retry laboratuvarı.
@@ -26,16 +28,17 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@link com.example.kafkalab.configuration.KafkaErrorConfiguration}
  * içindeki {@code DefaultErrorHandler} tarafından aynı thread üzerinde
  * yapılır; retry süresince partition ilerlemez.
+ *
+ * <p>{@link OrderEventConsumer} ile aynı portu çağırır; iki laboratuvar
+ * arasındaki tek fark hata yönetimidir.
  */
 @Component
 @Profile("blocking-retry")
 @RequiredArgsConstructor
+@Slf4j
 public class BlockingRetryOrderEventConsumer {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(BlockingRetryOrderEventConsumer.class);
-
-    private final OrderProcessingService orderProcessingService;
+    private final ProcessOrderEventUseCase processOrderEvent;
 
     /*
      * Blocking retry'de teslim denemesi header'da taşınmaz; retry aynı
@@ -46,21 +49,22 @@ public class BlockingRetryOrderEventConsumer {
      * partition başka bir consumer'a geçtiğinde sıfırlanır. Gerçek
      * idempotency için kalıcı bir veri deposu gerekir (Ders 9).
      */
-    private final ConcurrentHashMap<String, AtomicInteger> attempts =
+    private final ConcurrentHashMap<UUID, DeliveryAttempt> attempts =
             new ConcurrentHashMap<>();
 
     @KafkaListener(
-            topics = "order-events",
-            groupId = "order-service"
+            topics = OrderEventTopics.MAIN,
+            groupId = OrderEventTopics.CONSUMER_GROUP
     )
-    public void consume(ConsumerRecord<String, OrderEvent> record) {
+    public void consume(ConsumerRecord<String, OrderEventMessage> record) {
 
-        OrderEvent event = record.value();
-        String eventKey = event.eventId().toString();
+        OrderEvent event = record.value().toDomain();
 
-        int attempt = attempts
-                .computeIfAbsent(eventKey, ignored -> new AtomicInteger())
-                .incrementAndGet();
+        DeliveryAttempt attempt = attempts.merge(
+                event.getEventId(),
+                DeliveryAttempt.first(),
+                (current, ignored) -> current.next()
+        );
 
         log.info(
                 """
@@ -78,9 +82,9 @@ public class BlockingRetryOrderEventConsumer {
                 record.partition(),
                 record.offset(),
                 record.key(),
-                event.eventId(),
-                event.orderId(),
-                event.eventType(),
+                event.getEventId(),
+                event.getOrderId(),
+                event.getEventType(),
                 attempt
         );
 
@@ -88,8 +92,8 @@ public class BlockingRetryOrderEventConsumer {
          * Hata fırlarsa sayaç silinmez; bir sonraki blocking retry aynı
          * sayacı görerek artırmaya devam eder.
          */
-        orderProcessingService.process(event, attempt);
+        processOrderEvent.process(event, attempt);
 
-        attempts.remove(eventKey);
+        attempts.remove(event.getEventId());
     }
 }

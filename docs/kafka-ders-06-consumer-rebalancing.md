@@ -1,5 +1,8 @@
 # Ders 6 — Consumer Rebalancing
 
+> **Not:** Bu ders yazıldığında proje düz paket yapısındaydı (`event`, `exception`, `infrastructure`). Proje o günden sonra hexagonal mimariye taşındı; ders metnindeki paket adları tarihsel olarak korunmuştur. Sınıfların güncel yerleri için [`CLAUDE.md`](../CLAUDE.md) ve README'deki **Proje yapısı** bölümüne bakın.
+
+
 Bu derste consumer group üyeliği değiştiğinde partition sahipliğinin nasıl yeniden dağıtıldığını, bunun işleme sürekliliğine ve duplicate riskine etkisini inceliyoruz.
 
 ## 1. Rebalance nedir?
