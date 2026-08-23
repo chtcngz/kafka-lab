@@ -1,6 +1,7 @@
 package com.example.kafkalab.infrastructure;
 
 import com.example.kafkalab.event.OrderEvent;
+import com.example.kafkalab.event.OrderEventType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;

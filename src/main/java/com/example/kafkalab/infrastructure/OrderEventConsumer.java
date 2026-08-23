@@ -1,11 +1,13 @@
 package com.example.kafkalab.infrastructure;
 
+import com.example.kafkalab.application.OrderProcessingService;
 import com.example.kafkalab.event.OrderEvent;
-import com.example.kafkalab.exception.InvalidOrderEventException;
 import com.example.kafkalab.exception.TemporaryOrderServiceException;
+import lombok.RequiredArgsConstructor;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -13,11 +15,40 @@ import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.kafka.support.KafkaMessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
+/**
+ * Ders 8 — non-blocking retry (varsayılan laboratuvar).
+ *
+ * <p>Başarısız event, aynı partition'ı bekletmek yerine gecikme değeriyle
+ * adlandırılmış retry topic'lerine taşınır:
+ *
+ * <pre>
+ * order-events
+ * order-events-retry-2000
+ * order-events-retry-4000
+ * order-events-retry-8000
+ * order-events-dlt
+ * </pre>
+ *
+ * <p>Ders 7'nin blocking retry sürümü için {@code blocking-retry} profilini
+ * kullanın: {@link BlockingRetryOrderEventConsumer}.
+ */
 @Component
+@Profile("!blocking-retry")
+@RequiredArgsConstructor
 public class OrderEventConsumer {
 
-    private static final Logger log = LoggerFactory.getLogger(OrderEventConsumer.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(OrderEventConsumer.class);
 
+    private final OrderProcessingService orderProcessingService;
+
+    /*
+     * attempts = 4 -> ilk deneme + 3 retry.
+     * Exponential backoff 2s, 4s, 8s olduğu için üç ayrı retry topic oluşur.
+     *
+     * include listesinde yalnızca geçici hata var; InvalidOrderEventException
+     * retry topic'lerine uğramadan doğrudan DLT'ye gider.
+     */
     @RetryableTopic(
             attempts = "4",
             backOff = @BackOff(
@@ -41,8 +72,11 @@ public class OrderEventConsumer {
 
         OrderEvent event = record.value();
 
-        int attempt =
-                accessor.getNonBlockingRetryDeliveryAttempt();
+        /*
+         * Deneme sayacı header'lardan okunur; blocking retry'den farklı
+         * olarak uygulama içinde tutulan bir sayaca gerek yoktur.
+         */
+        int attempt = accessor.getNonBlockingRetryDeliveryAttempt();
 
         log.info(
                 """
@@ -66,76 +100,29 @@ public class OrderEventConsumer {
                 attempt
         );
 
-        simulateFailure(event, attempt);
-
-        log.info(
-                "Event başarıyla işlendi. eventId={}, attempt={}",
-                event.eventId(),
-                attempt
-        );
-    }
-
-    private void simulateFailure(
-            OrderEvent event,
-            int attempt) {
-
-        /*
-         * Kalıcı hata: include listesinde bulunmadığı için
-         * retry yapılmadan DLT'ye gider.
-         */
-        if ("invalid".equalsIgnoreCase(event.orderId())) {
-            throw new InvalidOrderEventException(
-                    "Geçersiz orderId: " + event.orderId()
-            );
-        }
-
-        /*
-         * Her denemede başarısız olur ve sonunda DLT'ye gider.
-         */
-        if ("always-fail".equalsIgnoreCase(event.orderId())) {
-            throw new TemporaryOrderServiceException(
-                    "Servis hâlâ kullanılamıyor"
-            );
-        }
-
-        /*
-         * İlk iki teslimatta başarısız, üçüncüde başarılı.
-         */
-        if ("retry".equalsIgnoreCase(event.orderId())
-                && attempt < 3) {
-
-            throw new TemporaryOrderServiceException(
-                    "Geçici servis hatası"
-            );
-        }
-
-        /*
-         * Ordering deneyi:
-         * CREATED gecikirken PAID ana topic'te ilerleyecek.
-         */
-        if ("ordering-demo".equalsIgnoreCase(event.orderId())
-                && event.eventType() == OrderEventType.CREATED
-                && attempt < 3) {
-
-            throw new TemporaryOrderServiceException(
-                    "CREATED eventi geçici olarak işlenemedi"
-            );
-        }
+        orderProcessingService.process(event, attempt);
     }
 
     @DltHandler
-    public void processDlt(OrderEvent event) {
+    public void processDlt(
+            ConsumerRecord<String, OrderEvent> record) {
+
+        OrderEvent event = record.value();
 
         log.error(
                 """
                         Event DLT'ye ulaştı:
-                          eventId={}
-                          orderId={}
-                          eventType={}
+                          topic={}
+                          partition={}
+                          offset={}
+                          key={}
+                          event={}
                         """,
-                event.eventId(),
-                event.orderId(),
-                event.eventType()
+                record.topic(),
+                record.partition(),
+                record.offset(),
+                record.key(),
+                event
         );
     }
 }

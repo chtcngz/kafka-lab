@@ -1,4 +1,4 @@
-package com.example.kafkalab.infrastructure;
+package com.example.kafkalab.event;
 
 public enum OrderEventType {
     CREATED,
