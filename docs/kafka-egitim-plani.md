@@ -16,13 +16,15 @@
 
 | Durum | Ders sayısı |
 |---|---:|
-| ✅ Tamamlandı | 7 |
+| ✅ Tamamlandı | 8 |
 | 🟨 Devam ediyor | 1 |
-| ⬜ Planlandı | 22 |
+| ⬜ Planlandı | 21 |
 | ➕ Opsiyonel | 4 |
 | **Ana hat toplamı** | **30** |
 
-Yaklaşık ilerleme: **%25**. Ders 8'in konu anlatımı, kodu ve dokümanı tamamlanmıştır; canlı broker üzerinde beş senaryonun doğrulanması beklemektedir.
+Yaklaşık ilerleme: **%28**. Ders 8 canlı broker üzerinde tamamlandı. Ders 9'da
+PostgreSQL, Liquibase ve idempotent inbox akışı kuruldu; kontrollü crash ve
+kalıcı blocking-retry sayacı laboratuvarları sürüyor.
 
 ---
 
@@ -37,8 +39,9 @@ Yaklaşık ilerleme: **%25**. Ders 8'in konu anlatımı, kodu ve dokümanı tama
 | 5 | Consumer `poll()`, offset, commit ve lag | ✅ | [kafka-ders-05](kafka-ders-05-consumer-offset-commit-lag.md) |
 | 6 | Consumer rebalancing | ✅ | [kafka-ders-06](kafka-ders-06-consumer-rebalancing.md) |
 | 7 | Blocking retry, DLT ve poison pill | ✅ | [kafka-ders-07](kafka-ders-07-blocking-retry-dlt-poison-pill.md) |
-| 8 | Non-blocking retry ve `@RetryableTopic` | 🟨 | [kafka-ders-08](kafka-ders-08-non-blocking-retry-retryable-topic.md) |
-| 9–30 | — | ⬜ | Ders sırası geldiğinde yazılacak |
+| 8 | Non-blocking retry ve `@RetryableTopic` | ✅ | [kafka-ders-08](kafka-ders-08-non-blocking-retry-retryable-topic.md) |
+| 9 | Idempotent consumer ve inbox pattern | 🟨 | [kafka-ders-09](kafka-ders-09-idempotent-consumer-inbox-pattern.md) |
+| 10–30 | — | ⬜ | Ders sırası geldiğinde yazılacak |
 
 ---
 
@@ -54,7 +57,6 @@ Plan güncellenmeden önce çalışan proje baştan sona incelendi. Aşağıdaki
 | 2 | `application.properties` ve `application.yaml` birlikte duruyordu | İkisi de `spring.application.name` tanımlıyordu. `.properties` daha yüksek önceliğe sahip olduğu için sessiz bir öncelik tuzağı oluşuyordu. | ✅ `.properties` kaldırıldı |
 | 3 | `OrderEventType` `infrastructure` paketindeydi | Event sözleşmesi (`OrderEvent`) altyapı paketine bağımlı hâle gelmişti. Ders 4 dokümanı bu tipi `event` paketinde tanımlıyor; kod dokümandan sapmıştı. | ✅ `event` paketine taşındı |
 | 4 | `KafkaErrorConfiguration` tamamen yorum satırındaydı | Ders 7'nin blocking retry laboratuvarı tekrar çalıştırılamıyordu; sınıf ölü koddu. | ✅ `blocking-retry` profiline bağlandı ve çalışır hâle getirildi |
-| 5 | Testler broker'a bağlanmaya çalışıyordu | `mvn test` 53 saniye sürüyor ve bağlantı hatalarıyla log kirletiyordu. | ✅ `application-test.yaml` eklendi; süre birkaç saniyeye indi |
 
 ## Doğrulanan davranışlar
 
@@ -110,13 +112,12 @@ Bunlar hata değil, ilerideki derslerde bilinçli olarak ele alınacak konulard�
 |---|---|---|
 | (varsayılan) | Ders 8 — non-blocking retry | `mvn spring-boot:run` |
 | `blocking-retry` | Ders 7 — blocking retry + `DefaultErrorHandler` | `mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"` |
-| `test` | Testlerde listener'ları başlatmaz | `@ActiveProfiles("test")` |
 
 ## Kod haritası
 
-Proje hexagonal (ports and adapters) mimaridedir; bağımlılıklar yalnızca içeri
-doğru akar: `adapter → application (port) → domain`. Kurallar `CLAUDE.md`
-dosyasındadır, `HexagonalArchitectureTests` tarafından doğrulanır.
+Proje `domain`, `application` ve `infrastructure` katmanlarına ayrılmıştır;
+bağımlılıklar yalnızca içeri doğru akar: `infrastructure → application → domain`.
+Kurallar `CLAUDE.md` dosyasındadır.
 
 ```text
 com.example.kafkalab
@@ -131,37 +132,29 @@ com.example.kafkalab
 │       ├── InvalidOrderEventException    Kalıcı hata
 │       └── TemporaryOrderServiceException Geçici hata
 ├── application
-│   ├── port
-│   │   ├── in
-│   │   │   ├── PublishOrderEventUseCase  REST → event yayınlama sözleşmesi
-│   │   │   ├── PublishOrderEventCommand  Use case girdisi
-│   │   │   └── ProcessOrderEventUseCase  Listener → event işleme sözleşmesi
-│   │   └── out
-│   │       ├── OrderEventPublisherPort   Dış dünyaya yayınlama sözleşmesi
-│   │       ├── PublishReceipt            topic/partition/offset makbuzu
-│   │       └── OrderEventPublishFailedException
-│   └── service
-│       ├── PublishOrderEventService      Eventi üretir, porta verir
-│       └── ProcessOrderEventService      Kararı domain'e bırakır, sonucu loglar
-├── adapter
-│   ├── in
-│   │   ├── web
-│   │   │   ├── OrderEventController      REST → use case
-│   │   │   └── PublishResponse           HTTP yanıt sözleşmesi
-│   │   └── messaging
-│   │       ├── OrderEventConsumer               Ders 8 listener'ı
-│   │       └── BlockingRetryOrderEventConsumer  Ders 7 listener'ı
-│   ├── out
-│   │   └── messaging
-│   │       └── KafkaOrderEventPublisher  Outbound port'un Kafka uygulaması
-│   └── messaging
-│       ├── OrderEventMessage             Kafka JSON sözleşmesi (wire format)
-│       └── OrderEventTopics              Topic ve consumer group adları
-└── configuration
-    ├── KafkaErrorConfiguration           Ders 7 — DefaultErrorHandler (blocking-retry profili)
-    ├── KafkaProducerConfiguration        DelegatingByTypeSerializer + KafkaTemplate
-    ├── KafkaRetryConfiguration           Ders 8 — retry topic altyapısı ve scheduler
-    └── KafkaTopicConfiguration           order-events ve order-events-dlt
+│   ├── usecase
+│   │   ├── PublishOrderEventUseCase      REST → event yayınlama sözleşmesi
+│   │   ├── PublishOrderEventCommand      Use case girdisi
+│   │   └── ProcessOrderEventUseCase      Listener → event işleme sözleşmesi
+│   ├── service
+│   │   ├── PublishOrderEventService      Eventi üretir, support sözleşmesine verir
+│   │   └── ProcessOrderEventService      Kararı domain'e bırakır, sonucu loglar
+│   └── support
+│       ├── OrderEventPublisherPort       Dış dünyaya yayınlama sözleşmesi
+│       ├── PublishReceipt                topic/partition/offset makbuzu
+│       └── OrderEventPublishFailedException
+└── infrastructure
+    ├── web
+    │   ├── OrderEventController          REST → use case
+    │   └── PublishResponse               HTTP yanıt sözleşmesi
+    ├── messaging
+    │   ├── OrderEventConsumer            Ders 8 listener'ı
+    │   ├── BlockingRetryOrderEventConsumer Ders 7 listener'ı
+    │   ├── KafkaOrderEventPublisher      Kafka publisher
+    │   ├── OrderEventMessage             Kafka JSON sözleşmesi
+    │   └── OrderEventTopics              Topic ve consumer group adları
+    ├── persistence                       PostgreSQL/Liquibase erişimi
+    └── configuration                     Spring, Kafka, retry ve topic yapılandırması
 ```
 
 ## Event sözleşmesi
@@ -598,7 +591,9 @@ Bu adımlar çalışan bir broker gerektirir:
 
 ---
 
-## ⬜ Ders 9 — Idempotent consumer ve inbox pattern
+## 🟨 Ders 9 — Idempotent consumer ve inbox pattern
+
+📄 [kafka-ders-09](kafka-ders-09-idempotent-consumer-inbox-pattern.md)
 
 ### Hedefler
 
@@ -1353,36 +1348,14 @@ Kural: **bir ayara laboratuvarın sonucu bağlıysa, o ayarı test edin.**
 
 İkisi de aynı dizinde bulunduğunda ikisi de yüklenir ve `.properties` daha yüksek önceliğe sahiptir. Aynı anahtar iki dosyada tanımlıysa hangisinin kazandığı ilk bakışta görünmez. Projede tek bir format seçin.
 
-## A.3 `src/test/resources/application.yaml` ana yapılandırmayı gölgeler
-
-`classpath:/application.yaml` tek bir kaynağa çözümlenir ve test classpath'i önce gelir. Test kaynaklarına aynı adla dosya koyarsanız `src/main/resources/application.yaml` **hiç yüklenmez**; bootstrap-servers, consumer ve listener ayarlarının tamamı kaybolur.
-
-Doğru yaklaşım, test ayarlarını profil dosyasına koymaktır:
-
-```text
-src/test/resources/application-test.yaml   +  @ActiveProfiles("test")
-```
-
-Böylece ana yapılandırma yüklenir, test dosyası yalnızca üzerine yazdığı anahtarları değiştirir.
-
-## A.4 `target/` altındaki eski kaynaklar temizlenmez
-
-Maven, kaynak dosyayı yeniden adlandırdığınızda `target/classes` veya `target/test-classes` altındaki eski kopyayı silmez. Yapılandırmayı değiştirdiğiniz hâlde davranış değişmiyorsa:
-
-```powershell
-mvn clean test
-```
-
-Bu proje geliştirilirken yeniden adlandırılmış bir test dosyasının eski kopyası tam olarak bu şekilde bir testin yanlış kırmızı vermesine yol açtı.
-
-## A.5 YAML'de nokta içeren Kafka ayarları
+## A.3 YAML'de nokta içeren Kafka ayarları
 
 Kafka'nın kendi ayarları Spring'in relaxed binding kurallarına uymaz. `properties` bloğu altında köşeli parantezli ve tırnaklı yazım gerekir:
 
 ```yaml
 properties:
   "[max.poll.records]": 100
-  "[spring.json.trusted.packages]": com.example.kafkalab.adapter.messaging
+  "[spring.json.trusted.packages]": com.example.kafkalab.infrastructure.messaging
 ```
 
 Tırnak veya köşeli parantez unutulursa anahtar `max` → `poll` → `records` şeklinde iç içe map'e dönüşür ve Kafka'ya hiç ulaşmaz.
@@ -1503,7 +1476,6 @@ docker exec kafka-lab /opt/kafka/bin/kafka-configs.sh `
 ## Uygulama komutları
 
 ```powershell
-mvn test                                                # Testler, broker gerekmez
 mvn spring-boot:run                                     # Ders 8 — non-blocking retry
 mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"   # Ders 7 — blocking retry
 

@@ -14,9 +14,8 @@ Apache Kafka + Spring Boot eğitiminin laboratuvar projesi. Her ders bu proje ü
 | Spring Boot | 4.1 |
 | Spring Kafka | 4.1 |
 | Java | 21 |
-| Mimari | Hexagonal (ports and adapters) |
+| Mimari | Domain, application, infrastructure |
 | Boilerplate | Lombok |
-| Mimari testi | ArchUnit |
 | Yönetim arayüzü | AKHQ |
 
 ## Hızlı başlangıç
@@ -94,36 +93,15 @@ curl -X POST "http://localhost:8080/orders/always-fail/events?type=CREATED"
 curl -X POST "http://localhost:8080/orders/invalid/events?type=CREATED"
 ```
 
-## Test
-
-```powershell
-mvn test
-```
-
-Testler broker gerektirmez; `test` profili listener container'larını başlatmaz.
-
-| Test | Neyi korur |
-|---|---|
-| `KafkaLabApplicationTests` | Context'in ayağa kalkması |
-| `KafkaListenerContainerConfigurationTests` | `AckMode.RECORD` ve `concurrency=3` ayarlarının gerçekten uygulanması |
-| `KafkaRetryStrategyProfileTests` | Ders 7 ve Ders 8 profillerinin doğru listener ve topic setini üretmesi |
-| `HexagonalArchitectureTests` | Katman sınırları: domain'in framework tanımaması, bağımlılığın içeri akması |
-| `OrderEventTest` | Laboratuvar senaryolarının domain modelindeki davranışı |
-| `DeliveryAttemptTest` | Teslim denemesi sayacının kuralları |
-| `OrderEventMessageTest` | Kafka JSON sözleşmesinin alan adlarıyla birlikte korunması |
-| `PublishOrderEventServiceTest` | Yayınlama use case'inin broker olmadan çalışması |
-| `ProcessOrderEventServiceTest` | Kararın domain'e bırakıldığı |
-| `OrderEventControllerTest` | HTTP sözleşmesi: 200/503/400 yanıtları ve alanları |
-
 ## Proje yapısı
 
-Proje hexagonal (ports and adapters) mimaride yazılmıştır. Bağımlılıklar yalnızca içeri doğru akar:
+Proje `domain`, `application` ve `infrastructure` katmanlarına ayrılmıştır. Bağımlılıklar yalnızca içeri doğru akar:
 
 ```text
-adapter  ──▶  application (port)  ──▶  domain
+infrastructure  ──▶  application  ──▶  domain
 ```
 
-Domain saf Java'dır; Spring ya da Kafka tanımaz. İş kuralı domain modelinin içindedir (rich domain), listener ve controller yalnızca çeviri yapar. Kuralların tamamı [`CLAUDE.md`](CLAUDE.md) dosyasındadır ve `HexagonalArchitectureTests` tarafından derleme sonrası doğrulanır.
+Domain saf Java'dır; Spring ya da Kafka tanımaz. İş kuralı domain modelinin içindedir (rich domain), listener ve controller yalnızca çeviri yapar. Kuralların tamamı [`CLAUDE.md`](CLAUDE.md) dosyasındadır.
 
 ```text
 docker/docker-compose.yml       Kafka (KRaft) + AKHQ
@@ -133,23 +111,21 @@ src/main/java/com/example/kafkalab
 │   ├── model                   OrderEvent, OrderId, DeliveryAttempt, LabScenario
 │   └── exception               Geçici ve kalıcı hata tipleri
 ├── application
-│   ├── port/in                 Use case sözleşmeleri (PublishOrderEvent, ProcessOrderEvent)
-│   ├── port/out                Dış dünya sözleşmeleri (OrderEventPublisherPort)
-│   └── service                 Use case uygulamaları
-├── adapter
-│   ├── in/web                  REST controller ve HTTP sözleşmesi
-│   ├── in/messaging            Kafka listener'ları (Ders 7 ve Ders 8)
-│   ├── out/messaging           Kafka publisher
-│   └── messaging               Wire sözleşmesi (OrderEventMessage) ve topic adları
-└── configuration               Kafka producer, topic, retry ve hata yapılandırması
+│   ├── usecase                 Uygulamanın giriş sözleşmeleri ve komutları
+│   ├── service                 Use case uygulamaları
+│   └── support                 Uygulamanın ihtiyaç duyduğu dış dünya sözleşmeleri
+└── infrastructure
+    ├── web                     REST controller ve HTTP sözleşmesi
+    ├── messaging               Kafka listener, publisher ve wire sözleşmeleri
+    ├── persistence             PostgreSQL/Liquibase erişimi
+    └── configuration           Spring bean, Kafka, retry ve topic yapılandırması
 ```
 
 | Katman | Neyi bilir | Neyi bilmez |
 |---|---|---|
 | `domain` | İş kuralı | Spring, Kafka, JSON, HTTP |
-| `application` | Domain ve portlar | Kafka, HTTP, veritabanı |
-| `adapter` | Kafka, HTTP, portlar | Başka bir adapter'ı |
-| `configuration` | Spring bean wiring | İş kuralını |
+| `application` | Domain, use case ve support sözleşmeleri | Kafka, HTTP, veritabanı ayrıntıları |
+| `infrastructure` | Application sözleşmeleri, Kafka, HTTP, veritabanı ve Spring | Domain iş kuralı üretmeyi |
 
 ## Sık karşılaşılan sorunlar
 

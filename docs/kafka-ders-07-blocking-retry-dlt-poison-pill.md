@@ -65,7 +65,7 @@ Avantajı, aynı partition içindeki sıralamanın korunmasının kolay olmasıd
 Ana topic üç partition'lı olduğu için DLT'yi de üç partition'lı oluşturuyoruz. `DeadLetterPublishingRecoverer` böylece kaydı varsayılan olarak aynı partition numarasına gönderebilir.
 
 ```java
-package com.example.kafkalab.configuration;
+package com.example.kafkalab.infrastructure.configuration;
 
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.context.annotation.Bean;
@@ -100,7 +100,7 @@ DLT, hatanın çözüldüğü yer değildir. İnceleme, alarm, düzeltme ve gere
 İki retry ve her retry arasında bir saniye bekleme tanımlayalım:
 
 ```java
-package com.example.kafkalab.configuration;
+package com.example.kafkalab.infrastructure.configuration;
 
 import com.example.kafkalab.exception.InvalidOrderEventException;
 import org.apache.kafka.common.TopicPartition;
@@ -283,7 +283,7 @@ Poison pill DLT'ye gönderilirken recoverer'ın elinde deserialize edilmiş `Ord
 Producer factory'yi `Object` değer tipiyle tanımlayalım:
 
 ```java
-package com.example.kafkalab.configuration;
+package com.example.kafkalab.infrastructure.configuration;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

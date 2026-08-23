@@ -18,7 +18,7 @@ import java.util.UUID;
  *
  * <p>Bu sınıf hiçbir framework tipine bağlı değildir. Kafka'nın gördüğü
  * JSON sözleşmesi ayrı bir tiptir
- * ({@code com.example.kafkalab.adapter.messaging.OrderEventMessage});
+ * ({@code com.example.kafkalab.infrastructure.messaging.OrderEventMessage});
  * böylece wire formatı değiştiğinde domain değişmez.
  */
 @Getter

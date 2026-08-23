@@ -2,6 +2,19 @@ spring:
   application:
     name: kafka-lab
 
+  datasource:
+    url: jdbc:postgresql://localhost:5432/kafka_lab
+    username: kafka_lab
+    password: kafka_lab
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
   kafka:
     bootstrap-servers: localhost:9092
 
@@ -42,8 +55,8 @@ spring:
         "[spring.deserializer.value.delegate.class]": org.springframework.kafka.support.serializer.JacksonJsonDeserializer
 
         "[spring.json.use.type.headers]": false
-        "[spring.json.value.default.type]": com.example.kafkalab.adapter.messaging.OrderEventMessage
-        "[spring.json.trusted.packages]": com.example.kafkalab.adapter.messaging
+        "[spring.json.value.default.type]": com.example.kafkalab.infrastructure.messaging.OrderEventMessage
+        "[spring.json.trusted.packages]": com.example.kafkalab.infrastructure.messaging
 
         "[max.poll.records]": 100
         "[max.poll.interval.ms]": 300000

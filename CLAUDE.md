@@ -4,18 +4,33 @@ Bu dosya projenin bağlayıcı kurallarını içerir. Bu depoda kod yazan herkes
 (insan ya da Claude) yeni kodu bu kurallara göre yazar; mevcut kod bir kuralla
 çelişiyorsa dokümanı değil kodu düzeltiriz.
 
-Kuralların bir bölümü ArchUnit ile testlere bağlanmıştır:
-`src/test/java/com/example/kafkalab/architecture/HexagonalArchitectureTests.java`.
-Yanlış yöne bir import eklendiğinde build kırılır.
+Mimari kurallar kod incelemesinde korunur; projede test kaynağı yoktur.
 
 ---
 
-## 1. Mimari: Hexagonal (ports and adapters)
+## 0. Kullanıcı onayı ve görev kapsamı
+
+- Eğitim talebi yalnızca konu anlatımı ve kullanıcıyla birlikte yürütülen
+  laboratuvar anlamına gelir; kendiliğinden kod, test, bağımlılık, Docker
+  servisi veya doküman değişikliği yapma yetkisi vermez.
+- Kullanıcı açıkça istemedikçe yeni unit test, integration test veya test
+  altyapısı eklenmez; mevcut test dosyaları değiştirilmez.
+- İstenen işin doğal devamı olsa bile kalıcı bir dosya değişikliği yapmadan
+  önce neyin değişeceği kısaca anlatılır ve kullanıcıdan açık onay alınır.
+- Kullanıcının yalnızca inceleme, açıklama veya eğitim istediği durumda proje
+  salt okunur ele alınır. Komutla canlı laboratuvar çalıştırmak da önceden
+  kullanıcıya sorulur.
+- Doğrulama gerekiyorsa önce mevcut testler ve salt okunur kontroller
+  kullanılır. Yeni doğrulama kodu ancak kullanıcı ayrıca onaylarsa yazılır.
+
+---
+
+## 1. Mimari: domain, application, infrastructure
 
 Bağımlılıklar **yalnızca içeri doğru** akar:
 
 ```text
-adapter  ──▶  application (port)  ──▶  domain
+infrastructure  ──▶  application  ──▶  domain
 ```
 
 Domain hiçbir şeyi tanımaz. Application yalnızca domain'i ve kendi portlarını
@@ -30,18 +45,14 @@ com.example.kafkalab
 │   ├── model                     Rich domain modeli ve value object'ler
 │   └── exception                 İş kuralı hataları (geçici / kalıcı)
 ├── application
-│   ├── port
-│   │   ├── in                    Inbound port — use case sözleşmeleri
-│   │   └── out                   Outbound port — dış dünya sözleşmeleri
+│   ├── usecase                   Uygulamanın sunduğu kullanım sözleşmeleri
 │   └── service                   Use case uygulamaları (ince orkestrasyon)
-├── adapter
-│   ├── in
-│   │   ├── web                   REST controller + HTTP DTO'ları
-│   │   └── messaging             Kafka listener'ları
-│   ├── out
-│   │   └── messaging             Kafka publisher (outbound port uygulaması)
-│   └── messaging                 Wire sözleşmesi ve topic adları (in + out ortak)
-└── configuration                 Spring/Kafka teknik yapılandırması (bean wiring)
+│   └── support                   Dış sistem soyutlamaları ve uygulama sonuçları
+└── infrastructure
+    ├── web                       REST controller + HTTP DTO'ları
+    ├── messaging                 Kafka listener, publisher ve wire sözleşmesi
+    ├── persistence               Veritabanı entity ve erişim kodu
+    └── configuration             Spring/Kafka teknik yapılandırması
 ```
 
 ### Ne nereye yazılır
@@ -49,13 +60,13 @@ com.example.kafkalab
 | Yazacağın şey | Yeri |
 |---|---|
 | İş kuralı, doğrulama, karar | `domain/model` |
-| Yeni bir use case sözleşmesi | `application/port/in` |
-| Dış dünyadan bir şey isteme sözleşmesi | `application/port/out` |
+| Yeni bir use case sözleşmesi | `application/usecase` |
+| Dış sistem soyutlaması veya uygulama sonucu | `application/support` |
 | Use case uygulaması | `application/service` |
-| REST endpoint | `adapter/in/web` |
-| Kafka listener | `adapter/in/messaging` |
-| Kafka publisher, DB repository | `adapter/out/...` |
-| `@Bean` tanımı, Spring yapılandırması | `configuration` |
+| REST endpoint | `infrastructure/web` |
+| Kafka listener, publisher ve wire DTO | `infrastructure/messaging` |
+| DB entity ve erişim kodu | `infrastructure/persistence` |
+| `@Bean` tanımı, Spring yapılandırması | `infrastructure/configuration` |
 
 ### Sınır kuralları
 
@@ -64,11 +75,12 @@ com.example.kafkalab
   bytecode'a sızmaz).
 - `application` paketinde Kafka, HTTP ve Jackson tipleri **yasaktır**.
   Spring stereotype'ları (`@Service`, `@Transactional`) serbesttir.
-- Adapter'lar birbirini çağırmaz; ortak nokta porttur.
-- Port arayüzleri `...UseCase` (inbound) ve `...Port` (outbound) ile biter ve
-  daima `interface`'tir.
+- Infrastructure bileşenleri iş akışını application use case'leri üzerinden
+  başlatır; business kuralını kendi içinde taşımaz.
+- `application/usecase` sözleşmeleri `...UseCase`, dış sistem soyutlamaları
+  `...Port` ile biter ve daima `interface`'tir.
 - Dış dünyanın gördüğü sözleşme (JSON/HTTP/tablo) domain modelinden **ayrı**
-  bir tiptir. Çeviri adapter'da, tek bir yerde yapılır. Domain modelini
+  bir tiptir. Çeviri infrastructure katmanında, tek bir yerde yapılır. Domain modelini
   doğrudan serialize etmeyiz.
 
 ---
@@ -157,10 +169,10 @@ Liquibase bağımlılıkları `pom.xml`'de bilerek yer almıyor. İhtiyaç doğd
   Kafka ile aynı Compose dosyasında durur.
 - Testlerde Testcontainers + `@ServiceConnection` kullanılır; testler gerçek
   PostgreSQL'e karşı koşar.
-- **Hexagonal yerleşim:** JPA entity'leri domain modeli **değildir**.
-  Entity ve Spring Data repository'si `adapter/out/persistence` altında durur;
-  application katmanı yalnızca `application/port/out` altındaki repository
-  portunu görür. Domain ↔ entity çevirisi adapter'da yapılır.
+- **Katman yerleşimi:** JPA entity'leri domain modeli **değildir**.
+  Entity ve veritabanı erişimi `infrastructure/persistence` altında durur;
+  application katmanı yalnızca `application/support` altındaki soyutlamayı
+  görür. Domain ↔ entity çevirisi infrastructure katmanında yapılır.
 - Beklenen bağımlılıklar: `spring-boot-starter-data-jpa`,
   `org.postgresql:postgresql` (runtime), `org.liquibase:liquibase-core`,
   test tarafında `spring-boot-testcontainers` + `postgresql` container.
@@ -170,9 +182,10 @@ Liquibase bağımlılıkları `pom.xml`'de bilerek yer almıyor. İhtiyaç doğd
 ## 5. Kafka
 
 - Topic ve consumer group adları sabit olarak
-  `adapter/messaging/OrderEventTopics` içinde durur; string literal
+  `infrastructure/messaging/OrderEventTopics` içinde durur; string literal
   tekrarlanmaz.
-- Kafka'ya yazılan JSON sözleşmesi `adapter/messaging/OrderEventMessage`'dır.
+- Kafka'ya yazılan JSON sözleşmesi
+  `infrastructure/messaging/OrderEventMessage`'dır.
   Alan adları geriye dönük uyumlu kalmalıdır; sözleşme kırılıyorsa
   `schemaVersion` artar.
 - `OrderEventMessage` sınıfının paket ya da adı değişirse
@@ -186,34 +199,18 @@ Liquibase bağımlılıkları `pom.xml`'de bilerek yer almıyor. İhtiyaç doğd
 
 ---
 
-## 6. Test
+## 6. Yazım ve dil
 
-- Domain testleri Spring context başlatmaz; saf JUnit + AssertJ ile koşar.
-- Use case testleri outbound port yerine sahte (fake) implementasyon kullanır;
-  broker gerektirmez.
-- Yeni bir iş kuralı eklerken önce domain testini yaz.
-- `HexagonalArchitectureTests` mimari kuralların bekçisidir. Bir kural
-  değişecekse önce bu testi güncelle, sonra kodu.
-- Test metotları Türkçe ve niyet anlatan adlar taşır
-  (`retrySiparisiUcuncuDenemedeBasariliOlur`).
-- `mvn test` broker gerektirmez; `test` profili listener'ları başlatmaz.
-
----
-
-## 7. Yazım ve dil
-
-- Kod adları (sınıf, metot, alan) İngilizce; javadoc, yorum, log ve test
-  metot adları Türkçe.
+- Kod adları (sınıf, metot, alan) İngilizce; javadoc, yorum ve loglar Türkçe.
 - Javadoc "ne yapar"ı değil "neden böyle"yi anlatır. Laboratuvar sınıflarında
   hangi dersle ilgili olduğu belirtilir.
 - Girinti 4 boşluk; satır uzunluğu ~80 karakter hedeflenir.
 
 ---
 
-## 8. Komutlar
+## 7. Komutlar
 
 ```powershell
-mvn test                                                  # tüm testler
 mvn spring-boot:run                                       # Ders 8 — non-blocking retry
 mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"   # Ders 7
 docker compose -f docker/docker-compose.yml up -d          # Kafka + AKHQ

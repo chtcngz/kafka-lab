@@ -127,7 +127,7 @@ Producer ve consumer'ın wire format üzerinde anlaşması gerekir.
 `KafkaTopicConfiguration.java`:
 
 ```java
-package com.example.kafkalab.configuration;
+package com.example.kafkalab.infrastructure.configuration;
 
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.context.annotation.Bean;
