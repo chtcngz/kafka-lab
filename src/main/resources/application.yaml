@@ -1,0 +1,53 @@
+spring:
+  application:
+    name: kafka-lab
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    producer:
+      client-id: order-api
+      acks: all
+
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+
+      properties:
+        "[spring.json.add.type.headers]": false
+
+        "[enable.idempotence]": true
+        "[max.in.flight.requests.per.connection]": 5
+
+        "[linger.ms]": 10
+        "[batch.size]": 32768
+        "[compression.type]": zstd
+
+        "[request.timeout.ms]": 5000
+        "[delivery.timeout.ms]": 15000
+        "[max.block.ms]": 10000
+
+    consumer:
+      group-id: order-service
+      client-id: order-consumer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+
+      properties:
+        "[group.protocol]": consumer
+
+        "[spring.deserializer.key.delegate.class]": org.apache.kafka.common.serialization.StringDeserializer
+        "[spring.deserializer.value.delegate.class]": org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+
+        "[spring.json.use.type.headers]": false
+        "[spring.json.value.default.type]": com.example.kafkalab.event.OrderEvent
+        "[spring.json.trusted.packages]": com.example.kafkalab.event
+
+        "[max.poll.records]": 100
+        "[max.poll.interval.ms]": 300000
+
+      listener:
+        concurrency: 3
+        ack-mode: record
