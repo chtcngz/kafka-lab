@@ -18,7 +18,7 @@ Kalıcı bir hatayı tekrar tekrar denemek sonucu değiştirmez; yalnızca parti
 Örnek exception sınıfları:
 
 ```java
-package com.example.kafkalab.error;
+package com.example.kafkalab.exception;
 
 public class InvalidOrderEventException extends RuntimeException {
 
@@ -29,7 +29,7 @@ public class InvalidOrderEventException extends RuntimeException {
 ```
 
 ```java
-package com.example.kafkalab.error;
+package com.example.kafkalab.exception;
 
 public class TemporaryOrderServiceException extends RuntimeException {
 
@@ -62,7 +62,7 @@ Avantajı, aynı partition içindeki sıralamanın korunmasının kolay olmasıd
 Ana topic üç partition'lı olduğu için DLT'yi de üç partition'lı oluşturuyoruz. `DeadLetterPublishingRecoverer` böylece kaydı varsayılan olarak aynı partition numarasına gönderebilir.
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.configuration;
 
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.context.annotation.Bean;
@@ -97,22 +97,25 @@ DLT, hatanın çözüldüğü yer değildir. İnceleme, alarm, düzeltme ve gere
 İki retry ve her retry arasında bir saniye bekleme tanımlayalım:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.configuration;
 
-import com.example.kafkalab.error.InvalidOrderEventException;
+import com.example.kafkalab.exception.InvalidOrderEventException;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.FixedBackOff;
 
-@Configuration
-public class KafkaConsumerConfiguration {
+@Configuration(proxyBeanMethods = false)
+@Profile("blocking-retry")
+public class KafkaErrorConfiguration {
 
     @Bean
-    DefaultErrorHandler kafkaErrorHandler(
+    CommonErrorHandler kafkaErrorHandler(
             KafkaTemplate<String, Object> kafkaTemplate) {
 
         DeadLetterPublishingRecoverer recoverer =
@@ -154,10 +157,10 @@ public class KafkaConsumerConfiguration {
 Geçici ve kalıcı hataları kontrollü biçimde simüle edelim:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
-import com.example.kafkalab.error.InvalidOrderEventException;
-import com.example.kafkalab.error.TemporaryOrderServiceException;
+import com.example.kafkalab.exception.InvalidOrderEventException;
+import com.example.kafkalab.exception.TemporaryOrderServiceException;
 import com.example.kafkalab.event.OrderEvent;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -277,7 +280,7 @@ Poison pill DLT'ye gönderilirken recoverer'ın elinde deserialize edilmiş `Ord
 Producer factory'yi `Object` değer tipiyle tanımlayalım:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.configuration;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -342,11 +345,19 @@ Spring generic bean eşleştirmesi yaptığı için yalnızca `KafkaTemplate<Str
 
 ## 9. Test senaryoları
 
-Uygulamayı çalıştır:
+Bu dersin laboratuvarı `blocking-retry` profiliyle çalışır. Varsayılan profilde Ders 8'in non-blocking retry akışı devrededir; ikisi aynı anda etkin olamaz.
 
 ```powershell
-.\mvnw.cmd spring-boot:run
+mvn spring-boot:run -D"spring-boot.run.profiles=blocking-retry"
 ```
+
+Profil açıkken:
+
+- `BlockingRetryOrderEventConsumer` listener'ı devreye girer; bu listener'da `@RetryableTopic` yoktur.
+- `KafkaErrorConfiguration` içindeki `DefaultErrorHandler` bean'i oluşur.
+- Retry topic'leri oluşturulmaz; yalnızca `order-events` dinlenir.
+
+Bunu `KafkaRetryStrategyProfileTests` testi doğrular.
 
 Başarılı kayıt:
 
@@ -447,6 +458,7 @@ Uzun gecikmeler için retry topic tabanlı non-blocking retry daha uygun olabili
 - [x] `ErrorHandlingDeserializer` ile poison pill'i container'a taşıyabiliyorum.
 - [x] `DelegatingByTypeSerializer` ile `OrderEvent` ve `byte[]` değerlerini gönderebiliyorum.
 - [x] Blocking retry'nin ordering avantajını ve head-of-line blocking maliyetini açıklayabiliyorum.
+- [ ] Aynı senaryoları Ders 8'in non-blocking profiliyle çalıştırıp logları karşılaştırdım.
 
 ## Kaynaklar
 

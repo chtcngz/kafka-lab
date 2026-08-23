@@ -124,7 +124,7 @@ Producer ve consumer'ın wire format üzerinde anlaşması gerekir.
 `KafkaTopicConfiguration.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.configuration;
 
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.context.annotation.Bean;
@@ -161,7 +161,7 @@ Production ortamında replication factor ayrıca tasarlanmalıdır.
 `OrderEventController.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -200,7 +200,7 @@ public class OrderEventController {
 `PublishResult.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 public record PublishResult(
         String orderId,
@@ -265,7 +265,7 @@ aynı siparişin eventleri için partition ordering tasarımımızı kaybederiz.
 `OrderEventConsumer.java`:
 
 ```java
-package com.example.kafkalab;
+package com.example.kafkalab.infrastructure;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
