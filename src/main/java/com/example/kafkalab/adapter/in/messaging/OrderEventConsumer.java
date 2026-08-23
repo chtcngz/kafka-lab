@@ -1,12 +1,14 @@
-package com.example.kafkalab.infrastructure;
+package com.example.kafkalab.adapter.in.messaging;
 
-import com.example.kafkalab.application.OrderProcessingService;
-import com.example.kafkalab.event.OrderEvent;
-import com.example.kafkalab.exception.TemporaryOrderServiceException;
+import com.example.kafkalab.adapter.messaging.OrderEventMessage;
+import com.example.kafkalab.adapter.messaging.OrderEventTopics;
+import com.example.kafkalab.application.port.in.ProcessOrderEventUseCase;
+import com.example.kafkalab.domain.exception.TemporaryOrderServiceException;
+import com.example.kafkalab.domain.model.DeliveryAttempt;
+import com.example.kafkalab.domain.model.OrderEvent;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.DltHandler;
@@ -17,6 +19,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Ders 8 — non-blocking retry (varsayılan laboratuvar).
+ *
+ * <p>Inbound adapter: Kafka'dan okur, mesajı domain modeline çevirir ve
+ * {@link ProcessOrderEventUseCase} portunu çağırır. Kararı port arkasındaki
+ * domain verir; bu sınıfta iş kuralı yoktur.
  *
  * <p>Başarısız event, aynı partition'ı bekletmek yerine gecikme değeriyle
  * adlandırılmış retry topic'lerine taşınır:
@@ -35,19 +41,19 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("!blocking-retry")
 @RequiredArgsConstructor
+@Slf4j
 public class OrderEventConsumer {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(OrderEventConsumer.class);
-
-    private final OrderProcessingService orderProcessingService;
+    private final ProcessOrderEventUseCase processOrderEvent;
 
     /*
      * attempts = 4 -> ilk deneme + 3 retry.
      * Exponential backoff 2s, 4s, 8s olduğu için üç ayrı retry topic oluşur.
      *
      * include listesinde yalnızca geçici hata var; InvalidOrderEventException
-     * retry topic'lerine uğramadan doğrudan DLT'ye gider.
+     * retry topic'lerine uğramadan doğrudan DLT'ye gider. Mesajı domain
+     * modeline çeviremediğimiz durumlar da (bozuk sözleşme) aynı yoldan
+     * DLT'ye düşer.
      */
     @RetryableTopic(
             attempts = "4",
@@ -59,24 +65,26 @@ public class OrderEventConsumer {
             include = TemporaryOrderServiceException.class,
             kafkaTemplate = "kafkaTemplate",
             autoCreateTopics = "true",
-            numPartitions = "3",
-            replicationFactor = "1"
+            numPartitions = OrderEventTopics.PARTITIONS,
+            replicationFactor = OrderEventTopics.REPLICATION_FACTOR
     )
     @KafkaListener(
-            topics = "order-events",
-            groupId = "order-service"
+            topics = OrderEventTopics.MAIN,
+            groupId = OrderEventTopics.CONSUMER_GROUP
     )
     public void consume(
-            ConsumerRecord<String, OrderEvent> record,
+            ConsumerRecord<String, OrderEventMessage> record,
             KafkaMessageHeaderAccessor accessor) {
 
-        OrderEvent event = record.value();
+        OrderEvent event = record.value().toDomain();
 
         /*
          * Deneme sayacı header'lardan okunur; blocking retry'den farklı
          * olarak uygulama içinde tutulan bir sayaca gerek yoktur.
          */
-        int attempt = accessor.getNonBlockingRetryDeliveryAttempt();
+        DeliveryAttempt attempt = DeliveryAttempt.of(
+                accessor.getNonBlockingRetryDeliveryAttempt()
+        );
 
         log.info(
                 """
@@ -94,20 +102,17 @@ public class OrderEventConsumer {
                 record.partition(),
                 record.offset(),
                 record.key(),
-                event.eventId(),
-                event.orderId(),
-                event.eventType(),
+                event.getEventId(),
+                event.getOrderId(),
+                event.getEventType(),
                 attempt
         );
 
-        orderProcessingService.process(event, attempt);
+        processOrderEvent.process(event, attempt);
     }
 
     @DltHandler
-    public void processDlt(
-            ConsumerRecord<String, OrderEvent> record) {
-
-        OrderEvent event = record.value();
+    public void processDlt(ConsumerRecord<String, OrderEventMessage> record) {
 
         log.error(
                 """
@@ -122,7 +127,7 @@ public class OrderEventConsumer {
                 record.partition(),
                 record.offset(),
                 record.key(),
-                event
+                record.value()
         );
     }
 }

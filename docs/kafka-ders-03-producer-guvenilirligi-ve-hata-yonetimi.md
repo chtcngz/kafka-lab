@@ -1,5 +1,8 @@
 # Ders 3 — Producer Güvenilirliği ve Hata Yönetimi
 
+> **Not:** Bu ders yazıldığında proje düz paket yapısındaydı (`event`, `exception`, `infrastructure`). Proje o günden sonra hexagonal mimariye taşındı; ders metnindeki paket adları tarihsel olarak korunmuştur. Sınıfların güncel yerleri için [`CLAUDE.md`](../CLAUDE.md) ve README'deki **Proje yapısı** bölümüne bakın.
+
+
 **Durum:** ✅ Tamamlandı  
 **Topic:** `orders`  
 **Mesaj tipi:** String key + String value

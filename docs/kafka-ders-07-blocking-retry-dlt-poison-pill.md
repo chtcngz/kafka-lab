@@ -1,5 +1,8 @@
 # Ders 7 — Blocking Retry, DLT ve Poison Pill
 
+> **Not:** Bu ders yazıldığında proje düz paket yapısındaydı (`event`, `exception`, `infrastructure`). Proje o günden sonra hexagonal mimariye taşındı; ders metnindeki paket adları tarihsel olarak korunmuştur. Sınıfların güncel yerleri için [`CLAUDE.md`](../CLAUDE.md) ve README'deki **Proje yapısı** bölümüne bakın.
+
+
 Bu derste consumer işlemesi başarısız olduğunda aynı partition üzerinde kontrollü yeniden deneme yapmayı, kalıcı hataları Dead Letter Topic'e taşımayı ve bozuk JSON kayıtlarının partition'ı kilitlemesini önlemeyi ele alıyoruz.
 
 ## 1. Hataları önce sınıflandır

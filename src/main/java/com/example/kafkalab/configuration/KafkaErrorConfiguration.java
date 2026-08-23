@@ -1,6 +1,7 @@
 package com.example.kafkalab.configuration;
 
-import com.example.kafkalab.exception.InvalidOrderEventException;
+import com.example.kafkalab.adapter.messaging.OrderEventTopics;
+import com.example.kafkalab.domain.exception.InvalidOrderEventException;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -43,7 +44,7 @@ public class KafkaErrorConfiguration {
                 new DeadLetterPublishingRecoverer(
                         kafkaTemplate,
                         (record, error) -> new TopicPartition(
-                                record.topic() + "-dlt",
+                                record.topic() + OrderEventTopics.DLT_SUFFIX,
                                 record.partition()
                         )
                 );
@@ -65,6 +66,8 @@ public class KafkaErrorConfiguration {
 
         /*
          * Bu hata kalıcıdır; retry yapmadan doğrudan DLT'ye gönder.
+         * Mesajı domain modeline çeviremediğimiz durumlar da (bozuk
+         * sözleşme) bu tiple raporlanır.
          */
         errorHandler.addNotRetryableExceptions(
                 InvalidOrderEventException.class

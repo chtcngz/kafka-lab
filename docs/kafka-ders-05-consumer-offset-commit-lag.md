@@ -1,5 +1,8 @@
 # Ders 5 — Consumer, `poll()`, Offset, Commit ve Lag
 
+> **Not:** Bu ders yazıldığında proje düz paket yapısındaydı (`event`, `exception`, `infrastructure`). Proje o günden sonra hexagonal mimariye taşındı; ders metnindeki paket adları tarihsel olarak korunmuştur. Sınıfların güncel yerleri için [`CLAUDE.md`](../CLAUDE.md) ve README'deki **Proje yapısı** bölümüne bakın.
+
+
 **Durum:** ✅ Tamamlandı  
 **Topic:** `order-events`  
 **Consumer group:** `order-service`
